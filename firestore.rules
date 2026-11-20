@@ -1,0 +1,215 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSubject(subject) {
+      return subject in ['E-Math', 'A-Math', 'Pure Physics', 'Pure Chemistry', 'Pure Biology'];
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 200));
+    }
+
+    function isValidBreakdownList(arr) {
+      return arr is list
+        && arr.size() <= 60
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasAll(['qNumber', 'topic', 'marksAwarded', 'maxMarks', 'isCorrect', 'diagnosis'])
+          && arr[0].keys().hasOnly(['qNumber', 'topic', 'marksAwarded', 'maxMarks', 'isCorrect', 'diagnosis'])
+          && arr[0].qNumber is string && arr[0].qNumber.size() <= 40
+          && arr[0].topic is string && arr[0].topic.size() <= 160
+          && arr[0].marksAwarded is number && arr[0].marksAwarded >= 0
+          && arr[0].maxMarks is number && arr[0].maxMarks > 0
+          && arr[0].isCorrect is bool
+          && arr[0].diagnosis is string && arr[0].diagnosis.size() <= 1000
+        ));
+    }
+
+    // Pillar 2: Standalone Validation Blueprint for UserProfile
+    function isValidUserProfile(data, targetUserId) {
+      return data.keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == targetUserId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Pillar 2: Standalone Validation Blueprint for MarkedPaper
+    function isValidMarkedPaper(data) {
+      return data.keys().hasAll([
+          'userId', 'title', 'subject', 'paperType', 'difficultyWeight',
+          'questionsCorrect', 'questionsWrong', 'marksAwarded', 'maxMarks',
+          'percentage', 'weakChapters', 'strictFeedback', 'questionBreakdown',
+          'contextNotes', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'subject', 'paperType', 'difficultyWeight',
+          'questionsCorrect', 'questionsWrong', 'marksAwarded', 'maxMarks',
+          'percentage', 'weakChapters', 'strictFeedback', 'questionBreakdown',
+          'contextNotes', 'createdAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isValidSubject(data.subject)
+        && data.paperType is string && data.paperType.size() >= 1 && data.paperType.size() <= 80
+        && data.difficultyWeight is number && data.difficultyWeight >= 0.5 && data.difficultyWeight <= 1.5
+        && data.questionsCorrect is number && data.questionsCorrect >= 0 && data.questionsCorrect <= 200
+        && data.questionsWrong is number && data.questionsWrong >= 0 && data.questionsWrong <= 200
+        && data.marksAwarded is number && data.marksAwarded >= 0 && data.marksAwarded <= 500
+        && data.maxMarks is number && data.maxMarks > 0 && data.maxMarks <= 500
+        && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+        && isValidStringList(data.weakChapters, 25)
+        && data.strictFeedback is string && data.strictFeedback.size() <= 4000
+        && isValidBreakdownList(data.questionBreakdown)
+        && data.contextNotes is string && data.contextNotes.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    // Pillar 2: Standalone Validation Blueprint for TacticalPrescription
+    function isValidPrescription(data, targetUserId) {
+      return data.keys().hasAll([
+          'userId', 'paperCountSignature', 'headline',
+          'nextPaperStrategy', 'priorityChapters', 'recurringHabits', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'paperCountSignature', 'headline',
+          'nextPaperStrategy', 'priorityChapters', 'recurringHabits', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == targetUserId
+        && data.paperCountSignature is string && data.paperCountSignature.size() <= 200
+        && data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 240
+        && data.nextPaperStrategy is string && data.nextPaperStrategy.size() >= 1 && data.nextPaperStrategy.size() <= 1200
+        && isValidStringList(data.priorityChapters, 15)
+        && isValidStringList(data.recurringHabits, 15)
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming(), userId)
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+    }
+
+    match /marked_papers/{paperId} {
+      allow get: if isSignedIn()
+        && isValidId(paperId)
+        && existing().userId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(paperId)
+        && isValidMarkedPaper(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(paperId)
+        && isValidMarkedPaper(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'contextNotes'])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(paperId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /prescriptions/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidPrescription(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidPrescription(incoming(), userId)
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'paperCountSignature', 'headline', 'nextPaperStrategy',
+            'priorityChapters', 'recurringHabits', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+    }
+  }
+}

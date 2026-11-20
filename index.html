@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>txtPrepare — Singapore O-Level & 2027 SEC G3 Exam Readiness</title>
+    <meta
+      name="description"
+      content="Calm, uncompromising Singapore O-Level and 2027 SEC G3 exam readiness tracking and SEAB-standard strict PDF paper grading."
+    />
+    <meta property="og:title" content="txtPrepare — Singapore O-Level & 2027 SEC G3 Exam Readiness" />
+    <meta
+      property="og:description"
+      content="Calm, uncompromising Singapore O-Level and 2027 SEC G3 exam readiness tracking and SEAB-standard strict PDF paper grading."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('txtprepare_theme');
+          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (stored === 'dark' || (!stored && prefersDark)) {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F7F9FC] text-[#0B1F3A] dark:bg-[#060D1A] dark:text-slate-100 antialiased selection:bg-[#FACC15] selection:text-[#0B1F3A]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

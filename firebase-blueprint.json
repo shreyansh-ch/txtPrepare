@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student profile storing the user's preferred display name for personalized dashboard greetings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owning student."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Preferred name entered by the student during onboarding."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MarkedPaper": {
+      "title": "MarkedPaper",
+      "description": "A strictly graded Singapore O-Level or 2027 SEC G3 practice or exam paper belonging to a student.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owning student."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Standardized exam paper title (e.g., ACS(I) Prelim 2025 Pure Physics Paper 2)."
+        },
+        "subject": {
+          "type": "string",
+          "enum": [
+            "E-Math",
+            "A-Math",
+            "Pure Physics",
+            "Pure Chemistry",
+            "Pure Biology"
+          ],
+          "description": "Core O-Level / 2027 SEC G3 STEM subject."
+        },
+        "paperType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Assessment tier such as Top-School Prelim, Standard Prelim, O-Level Past Paper, Weighted Assessment, or Topical Worksheet."
+        },
+        "difficultyWeight": {
+          "type": "number",
+          "description": "Difficulty multiplier ranging from 0.85 to 1.25."
+        },
+        "questionsCorrect": {
+          "type": "number",
+          "description": "Count of fully correct questions."
+        },
+        "questionsWrong": {
+          "type": "number",
+          "description": "Count of incorrect or partially penalized questions."
+        },
+        "marksAwarded": {
+          "type": "number",
+          "description": "Total marks awarded under strict SEAB marking standards."
+        },
+        "maxMarks": {
+          "type": "number",
+          "description": "Maximum marks possible for the graded scope."
+        },
+        "percentage": {
+          "type": "number",
+          "description": "Raw score percentage (0 to 100)."
+        },
+        "weakChapters": {
+          "type": "array",
+          "description": "List of syllabus chapters where marks were lost (max 25 items)."
+        },
+        "strictFeedback": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Concise Chief Examiner diagnostic summary."
+        },
+        "questionBreakdown": {
+          "type": "array",
+          "description": "Question-by-question breakdown containing qNumber, topic, marksAwarded, maxMarks, isCorrect, and diagnosis (max 60 items)."
+        },
+        "contextNotes": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional context supplied by the student during upload."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the graded record was stored."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "subject",
+        "paperType",
+        "difficultyWeight",
+        "questionsCorrect",
+        "questionsWrong",
+        "marksAwarded",
+        "maxMarks",
+        "percentage",
+        "weakChapters",
+        "strictFeedback",
+        "questionBreakdown",
+        "contextNotes",
+        "createdAt"
+      ]
+    },
+    "TacticalPrescription": {
+      "title": "TacticalPrescription",
+      "description": "Cached AI Tactical Prescription synthesized from the user's logged paper history.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owning student."
+        },
+        "paperCountSignature": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Deterministic fingerprint of paper count and latest paper ID."
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Direct single-sentence tactical headline."
+        },
+        "nextPaperStrategy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200,
+          "description": "Concrete advice on what type of paper to practice next."
+        },
+        "priorityChapters": {
+          "type": "array",
+          "description": "Up to 8 prioritized STEM chapters to revise immediately."
+        },
+        "recurringHabits": {
+          "type": "array",
+          "description": "Up to 8 recurring exam-technique habits costing marks."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the prescription was last saved."
+        }
+      },
+      "required": [
+        "userId",
+        "paperCountSignature",
+        "headline",
+        "nextPaperStrategy",
+        "priorityChapters",
+        "recurringHabits",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile storing preferred displayName scoped strictly to the owning authenticated user."
+    },
+    "/marked_papers/{paperId}": {
+      "schema": { "$ref": "#/entities/MarkedPaper" },
+      "description": "Private collection of graded O-Level / 2027 SEC G3 exam papers scoped strictly to each authenticated student."
+    },
+    "/prescriptions/{userId}": {
+      "schema": { "$ref": "#/entities/TacticalPrescription" },
+      "description": "Private cached AI tactical prescription document keyed by the student's Firebase Auth UID."
+    }
+  }
+}

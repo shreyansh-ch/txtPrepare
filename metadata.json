@@ -1,0 +1,6 @@
+{
+  "name": "txtPrepare",
+  "description": "Singapore O-Level and 2027 SEC G3 Exam Readiness & Strict-Grading Platform powered by Gemini 4.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
