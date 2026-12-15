@@ -6,9 +6,14 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   gradePdfWithGemini,
+  isRetryableModelError,
   synthesizeOverallFeedbackWithGemini,
 } from './src/backend/geminiService.ts';
-import { isSupportedMathSubject, normalizeMathSubject } from './src/backend/analytics.ts';
+import {
+  buildLocalOverallFeedback,
+  isSupportedMathSubject,
+  normalizeMathSubject,
+} from './src/backend/analytics.ts';
 import type {
   GradedPaper,
   LongitudinalMemorySummary,
@@ -66,6 +71,53 @@ function parseSafeLongitudinalMemory(raw: unknown): LongitudinalMemorySummary | 
   } catch {
     return undefined;
   }
+}
+
+function formatUpstreamError(
+  err: unknown,
+  fallbackMessage: string,
+  serviceLabel = 'AI service'
+): { status: number; message: string } {
+  const rawMessage = err instanceof Error ? err.message : fallbackMessage;
+  const errName = err instanceof Error ? err.name : '';
+  let cleanMessage = rawMessage;
+
+  try {
+    const parsed = JSON.parse(rawMessage) as { error?: { message?: string } };
+    if (typeof parsed?.error?.message === 'string' && parsed.error.message.trim()) {
+      cleanMessage = parsed.error.message.trim();
+    }
+  } catch {
+    // Keep rawMessage when it is already plain text
+  }
+
+  if (rawMessage.includes('PERMISSION_DENIED') || rawMessage.includes('API_KEY_INVALID')) {
+    return {
+      status: 403,
+      message:
+        'Gemini API key was rejected. Please verify your API key in Settings > Secrets and try again.',
+    };
+  }
+  if (rawMessage.includes('RESOURCE_EXHAUSTED')) {
+    return {
+      status: 429,
+      message:
+        'Gemini API quota limit reached. Wait a moment or attach a billing-enabled API key in Settings > Secrets.',
+    };
+  }
+  if (
+    errName === 'TimeoutError' ||
+    errName === 'AbortError' ||
+    rawMessage.includes('503') ||
+    rawMessage.includes('UNAVAILABLE') ||
+    rawMessage.includes('DEADLINE_EXCEEDED')
+  ) {
+    return {
+      status: 503,
+      message: `The ${serviceLabel} is temporarily busy due to high demand. Please retry in a few seconds.`,
+    };
+  }
+  return { status: 500, message: cleanMessage || fallbackMessage };
 }
 
 async function startServer() {
@@ -137,13 +189,11 @@ async function startServer() {
       return res.json(graded);
     } catch (err: unknown) {
       console.error('Error in /api/grade:', err);
-      const message = err instanceof Error ? err.message : 'Failed to grade exam paper.';
-      const status =
-        message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID')
-          ? 403
-          : message.includes('RESOURCE_EXHAUSTED')
-            ? 429
-            : 500;
+      const { status, message } = formatUpstreamError(
+        err,
+        'Failed to grade exam paper.',
+        'grading model'
+      );
       return res.status(status).json({ error: message });
     }
   });
@@ -169,24 +219,36 @@ async function startServer() {
         });
       }
 
-      const synthesized = await synthesizeOverallFeedbackWithGemini({
-        filter,
-        papers,
-        metrics,
-        memorySummary,
-      });
-
-      return res.json(synthesized);
+      try {
+        const synthesized = await synthesizeOverallFeedbackWithGemini({
+          filter,
+          papers,
+          metrics,
+          memorySummary,
+        });
+        return res.json({ ...synthesized, synthesizedBy: 'gemini' });
+      } catch (geminiErr: unknown) {
+        if (isRetryableModelError(geminiErr)) {
+          console.warn(
+            'Gemini models busy during /api/overall-feedback; serving local analytics synthesis from graded papers.'
+          );
+          const localSynthesis = buildLocalOverallFeedback({
+            filter,
+            papers,
+            metrics,
+            memorySummary,
+          });
+          return res.json({ ...localSynthesis, synthesizedBy: 'analytics' });
+        }
+        throw geminiErr;
+      }
     } catch (err: unknown) {
       console.error('Error in /api/overall-feedback:', err);
-      const message =
-        err instanceof Error ? err.message : 'Failed to synthesize overall feedback.';
-      const status =
-        message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID')
-          ? 403
-          : message.includes('RESOURCE_EXHAUSTED')
-            ? 429
-            : 500;
+      const { status, message } = formatUpstreamError(
+        err,
+        'Failed to synthesize overall feedback.',
+        'study insights model'
+      );
       return res.status(status).json({ error: message });
     }
   });

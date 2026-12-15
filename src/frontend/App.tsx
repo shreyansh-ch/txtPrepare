@@ -6,6 +6,7 @@ import {
   getDashboardAnalytics,
   getPaperDetails,
   loadUserDisplayName,
+  refreshAuthSession,
   saveUserDisplayName,
   SEED_OVERALL_FEEDBACK,
   SEED_PAPERS,
@@ -22,6 +23,7 @@ import {
 } from '../backend';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header, type WorkspaceView } from './components/Header';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PaperDetailDrawer } from './components/PaperDetailDrawer';
 import { AuthGate } from './pages/AuthGate';
 import { DashboardPage } from './pages/DashboardPage';
@@ -156,6 +158,10 @@ function WorkspaceShell() {
         // ignore storage errors
       }
     }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', dark ? '#16120D' : '#FFEEDB');
+    }
   }, []);
 
   // Auth subscription via backend facade
@@ -232,10 +238,24 @@ function WorkspaceShell() {
     [papers, subjectFilter]
   );
 
+  const feedbackInFlightRef = useRef<boolean>(false);
+  const attemptedSigRef = useRef<Partial<Record<SubjectFilter, string>>>(
+    isAutostartPreview() && !isEmptyPreview()
+      ? {
+          Combined: SEED_OVERALL_FEEDBACK.Combined.paperCountSignature,
+          'E Maths': SEED_OVERALL_FEEDBACK['E Maths'].paperCountSignature,
+          'A Maths': SEED_OVERALL_FEEDBACK['A Maths'].paperCountSignature,
+        }
+      : {}
+  );
+
   const runOverallFeedbackSynthesis = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false, retryCount = 0) => {
       if (analytics.papers.length === 0) {
         setFeedbackError(null);
+        return;
+      }
+      if (feedbackInFlightRef.current) {
         return;
       }
       if (
@@ -246,9 +266,12 @@ function WorkspaceShell() {
         return;
       }
 
+      feedbackInFlightRef.current = true;
+      attemptedSigRef.current[subjectFilter] = paperSignature;
       setLoadingFeedback(true);
       setFeedbackError(null);
 
+      let scheduledRetry = false;
       try {
         const result = await synthesizeAllAroundFeedback({
           papers,
@@ -263,11 +286,23 @@ function WorkspaceShell() {
           lastSynthesizedSigRef.current[subjectFilter] = paperSignature;
         }
       } catch (err: unknown) {
-        setFeedbackError(
-          err instanceof Error ? err.message : 'Unable to refresh study recommendations.'
-        );
+        const message =
+          err instanceof Error ? err.message : 'Unable to refresh study recommendations.';
+        const isTransientBusy =
+          message.includes('temporarily busy') || message.includes('503');
+        if (!forceRefresh && isTransientBusy && retryCount < 1) {
+          scheduledRetry = true;
+          window.setTimeout(() => {
+            void runOverallFeedbackSynthesis(false, retryCount + 1);
+          }, 2500);
+        } else {
+          setFeedbackError(message);
+        }
       } finally {
-        setLoadingFeedback(false);
+        feedbackInFlightRef.current = false;
+        if (!scheduledRetry) {
+          setLoadingFeedback(false);
+        }
       }
     },
     [
@@ -285,9 +320,13 @@ function WorkspaceShell() {
     if (loadingPapers) return;
     if (analytics.papers.length === 0) {
       lastSynthesizedSigRef.current[subjectFilter] = '';
+      attemptedSigRef.current[subjectFilter] = '';
       return;
     }
-    if (lastSynthesizedSigRef.current[subjectFilter] !== paperSignature) {
+    if (
+      lastSynthesizedSigRef.current[subjectFilter] !== paperSignature &&
+      attemptedSigRef.current[subjectFilter] !== paperSignature
+    ) {
       void runOverallFeedbackSynthesis(false);
     }
   }, [
@@ -384,6 +423,23 @@ function WorkspaceShell() {
     await signOutSession();
   }, [previewMode]);
 
+  const handleRefreshVerification = useCallback(async (): Promise<boolean> => {
+    if (previewMode) return true;
+    const refreshed = await refreshAuthSession();
+    if (refreshed) {
+      setSession(refreshed);
+      if (refreshed.emailVerified && userName) {
+        try {
+          await saveUserDisplayName(refreshed.uid, userName, true);
+        } catch {
+          // Non-blocking profile sync after verification
+        }
+      }
+      return refreshed.emailVerified;
+    }
+    return false;
+  }, [previewMode, userName]);
+
   const selectedPaper = useMemo(
     () => (selectedPaperId ? getPaperDetails(papers, selectedPaperId) : null),
     [papers, selectedPaperId]
@@ -457,10 +513,13 @@ function WorkspaceShell() {
         </div>
       )}
 
-      <main className="flex-1">
+      <main className="flex-1 pb-20 sm:pb-0">
         {activeView === 'upload' ? (
           <UploadPage
             existingPapers={papers}
+            emailVerified={previewMode ? true : Boolean(session?.emailVerified)}
+            userEmail={displayEmail}
+            onRefreshVerification={handleRefreshVerification}
             onSubmitPaper={handleUploadAndGrade}
           />
         ) : activeView === 'material' ? (
@@ -497,6 +556,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <WorkspaceShell />
+      <OfflineIndicator />
     </ErrorBoundary>
   );
 }

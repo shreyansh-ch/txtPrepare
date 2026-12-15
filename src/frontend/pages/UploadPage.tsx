@@ -1,9 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, FileText, Upload, X } from 'lucide-react';
-import type { GradedPaper, MathSubject } from '../../backend';
+import {
+  resendVerificationEmail,
+  type GradedPaper,
+  type MathSubject,
+} from '../../backend';
 
 interface UploadPageProps {
   existingPapers: GradedPaper[];
+  emailVerified?: boolean;
+  userEmail?: string | null;
+  onRefreshVerification?: () => Promise<boolean>;
   onSubmitPaper: (params: {
     file: File;
     subject: MathSubject;
@@ -61,7 +68,12 @@ async function estimatePdfPageCount(file: File): Promise<number | null> {
   }
 }
 
-export const UploadPage: React.FC<UploadPageProps> = ({ onSubmitPaper }) => {
+export const UploadPage: React.FC<UploadPageProps> = ({
+  emailVerified = true,
+  userEmail = null,
+  onRefreshVerification,
+  onSubmitPaper,
+}) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -74,6 +86,9 @@ export const UploadPage: React.FC<UploadPageProps> = ({ onSubmitPaper }) => {
   const [isMarking, setIsMarking] = useState(false);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [checkingVerification, setCheckingVerification] = useState(false);
+  const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isMarking) return;
@@ -181,6 +196,48 @@ export const UploadPage: React.FC<UploadPageProps> = ({ onSubmitPaper }) => {
     abortRef.current?.abort();
     abortRef.current = null;
     setIsMarking(false);
+  };
+
+  const handleResendVerification = async () => {
+    setResendingVerification(true);
+    setVerificationStatus(null);
+    try {
+      await resendVerificationEmail();
+      setVerificationStatus(
+        userEmail
+          ? `Verification link sent to ${userEmail}. Check your inbox and spam folder, then click "I've verified my email".`
+          : 'Verification link sent. Check your inbox and spam folder, then click "I\'ve verified my email".'
+      );
+    } catch (err: unknown) {
+      setVerificationStatus(
+        err instanceof Error ? err.message : 'Unable to send verification email right now.'
+      );
+    } finally {
+      setResendingVerification(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    if (!onRefreshVerification) return;
+    setCheckingVerification(true);
+    setVerificationStatus(null);
+    try {
+      const verified = await onRefreshVerification();
+      if (verified) {
+        setError(null);
+        setVerificationStatus(null);
+      } else {
+        setVerificationStatus(
+          'Your email is not verified yet. Open the verification link in your inbox (or spam folder) and try again.'
+        );
+      }
+    } catch (err: unknown) {
+      setVerificationStatus(
+        err instanceof Error ? err.message : 'Could not refresh verification status.'
+      );
+    } finally {
+      setCheckingVerification(false);
+    }
   };
 
   const markingSteps = [
@@ -424,12 +481,43 @@ export const UploadPage: React.FC<UploadPageProps> = ({ onSubmitPaper }) => {
             />
           </div>
 
-          {error && (
+          {(error || !emailVerified) && (
             <div
               role="alert"
-              className="rounded-[8px] bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] px-4 py-3 text-[13px]"
+              className="rounded-[8px] bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] px-4 py-3 text-[13px] space-y-2.5"
             >
-              {error}
+              <p>
+                {error ||
+                  `Please verify ${userEmail ? userEmail : 'your email address'} (or sign in with Google) before saving marked papers.`}
+              </p>
+
+              {!emailVerified && (
+                <>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleResendVerification()}
+                      disabled={resendingVerification || checkingVerification}
+                      className="rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] px-3.5 min-h-[34px] text-[12px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      {resendingVerification ? 'Sending link…' : 'Resend verification email'}
+                    </button>
+                    {onRefreshVerification && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCheckVerification()}
+                        disabled={checkingVerification || resendingVerification}
+                        className="rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] px-3.5 min-h-[34px] text-[12px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+                      >
+                        {checkingVerification ? 'Checking…' : "I've verified my email"}
+                      </button>
+                    )}
+                  </div>
+                  {verificationStatus && (
+                    <p className="text-[12px] text-[var(--color-fg)]">{verificationStatus}</p>
+                  )}
+                </>
+              )}
             </div>
           )}
 

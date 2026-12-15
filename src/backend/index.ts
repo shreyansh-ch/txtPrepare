@@ -97,6 +97,12 @@ export async function signInWithGoogleAccount(): Promise<void> {
         'Browser blocked the sign-in popup. Please allow popups for this site and try again.'
       );
     }
+    if (code === 'auth/unauthorized-domain') {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      throw new Error(
+        `Google sign-in is blocked because "${host}" is not in Firebase Authentication → Settings → Authorized domains. Add it in Firebase Console and try again.`
+      );
+    }
     throw new Error(err instanceof Error ? err.message : 'Unable to sign in with Google.');
   }
 }
@@ -162,6 +168,45 @@ export async function requestPasswordReset(email: string): Promise<void> {
     }
     throw new Error(err instanceof Error ? err.message : 'Unable to send password reset email.');
   }
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Please sign in first to resend a verification email.');
+  }
+  if (currentUser.emailVerified) {
+    return;
+  }
+  try {
+    await sendEmailVerification(currentUser);
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/too-many-requests') {
+      throw new Error(
+        'A verification email was recently sent. Please check your inbox and spam folder, or wait a minute before trying again.'
+      );
+    }
+    throw new Error(
+      err instanceof Error ? err.message : 'Unable to send verification email right now.'
+    );
+  }
+}
+
+export async function refreshAuthSession(): Promise<AuthUserSession | null> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) return null;
+  await currentUser.reload();
+  // Force ID token refresh so Firestore security rules immediately see email_verified == true
+  await currentUser.getIdToken(true);
+  const refreshed = auth.currentUser;
+  if (!refreshed) return null;
+  return {
+    uid: refreshed.uid,
+    email: refreshed.email,
+    displayName: refreshed.displayName,
+    emailVerified: refreshed.emailVerified,
+  };
 }
 
 export async function signOutSession(): Promise<void> {
@@ -252,11 +297,15 @@ export async function uploadAndGradePaper(params: {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(
-      typeof data.error === 'string'
-        ? data.error
-        : `Grading failed with status ${response.status}.`
-    );
+    if (typeof data.error === 'string' && data.error.trim()) {
+      throw new Error(data.error);
+    }
+    if (response.status === 404) {
+      throw new Error(
+        'The grading server (/api/grade) is not reachable on this URL. Reload the app or make sure the Node backend server is running.'
+      );
+    }
+    throw new Error(`Grading failed with status ${response.status}.`);
   }
 
   if (previewMode) {
@@ -274,7 +323,18 @@ export async function uploadAndGradePaper(params: {
   if (!userId) {
     throw new Error('You must be signed in to save graded papers.');
   }
-  if (!emailVerified) {
+
+  let isVerified = Boolean(emailVerified);
+  if (!isVerified && auth.currentUser) {
+    try {
+      await auth.currentUser.reload();
+      await auth.currentUser.getIdToken(true);
+      isVerified = Boolean(auth.currentUser.emailVerified);
+    } catch {
+      // Fall through to verification error message
+    }
+  }
+  if (!isVerified) {
     throw new Error(
       'Please verify your email address (or sign in with Google) before saving marked papers.'
     );
@@ -354,12 +414,20 @@ export async function synthesizeAllAroundFeedback(params: {
     }),
   });
 
-  const data = await response.json().catch(() => ({}));
+  const contentType = response.headers.get('content-type') || '';
+  const data = contentType.includes('application/json')
+    ? await response.json().catch(() => ({}))
+    : {};
   if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error(
+        'The study insights API (/api/overall-feedback) is unavailable in this environment. Please ensure the full-stack server is running and try again.'
+      );
+    }
     throw new Error(
       typeof data.error === 'string'
         ? data.error
-        : `Overall feedback synthesis failed (${response.status}).`
+        : `Unable to refresh study recommendations right now (status ${response.status}).`
     );
   }
 
@@ -369,7 +437,7 @@ export async function synthesizeAllAroundFeedback(params: {
     updatedAt: new Date().toISOString(),
   };
 
-  if (!previewMode && userId && emailVerified) {
+  if (!previewMode && userId && emailVerified && data.synthesizedBy !== 'analytics') {
     try {
       await saveCachedOverallFeedback(userId, filter, result, signature);
     } catch {

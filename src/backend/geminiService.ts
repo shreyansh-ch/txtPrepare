@@ -18,9 +18,9 @@ import type {
 } from './types.ts';
 import { normalizeMathSubject, normalizeMistakeType } from './analytics.ts';
 
-// Active Gemini 4 Flash model configured for multimodal PDF OCR/handwriting grading & synthesis
-const GRADING_MODEL = 'gemini-4-hydrogen';
-const FEEDBACK_MODEL = 'gemini-4-hydrogen';
+// Primary Gemini 4 Flash model with active Flash Lite fallback during transient upstream 503 spikes
+const PRIMARY_MODEL = 'gemini-4-hydrogen';
+const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -39,22 +39,79 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+const DEFAULT_PRIMARY_TIMEOUT_MS = 20_000;
+const FALLBACK_TIMEOUT_MS = 25_000;
+const PRIMARY_COOLDOWN_MS = 60_000;
+const FALLBACK_MAX_ATTEMPTS = 6;
+
+let primaryCooldownUntil = 0;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function isRetryableModelError(err: unknown): boolean {
+  const name = err instanceof Error ? err.name : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  const status =
+    typeof err === 'object' && err !== null && 'status' in err
+      ? Number((err as { status?: unknown }).status)
+      : NaN;
+  return (
+    name === 'TimeoutError' ||
+    name === 'AbortError' ||
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    msg.includes('503') ||
+    msg.includes('500') ||
+    msg.includes('502') ||
+    msg.includes('504') ||
+    msg.includes('404') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('DEADLINE_EXCEEDED') ||
+    msg.includes('high demand') ||
+    msg.includes('aborted') ||
+    msg.includes('timeout')
+  );
+}
+
+async function generateWithFallback<T>(
+  invoke: (model: string, isFallback: boolean, abortSignal?: AbortSignal) => Promise<T>,
+  options?: { primaryTimeoutMs?: number; fallbackMaxAttempts?: number }
+): Promise<T> {
+  const primaryTimeoutMs = options?.primaryTimeoutMs ?? DEFAULT_PRIMARY_TIMEOUT_MS;
+  const fallbackMaxAttempts = options?.fallbackMaxAttempts ?? FALLBACK_MAX_ATTEMPTS;
+
+  // Skip primary briefly when it just returned 503/timeout so requests don't stall on an overloaded model
+  if (Date.now() >= primaryCooldownUntil) {
     try {
-      return await fn();
+      return await invoke(PRIMARY_MODEL, false, AbortSignal.timeout(primaryTimeoutMs));
     } catch (err) {
-      lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      const isTransient = msg.includes('503') || msg.includes('500') || msg.includes('UNAVAILABLE');
-      if (!isTransient || attempt === maxRetries) {
+      if (!isRetryableModelError(err)) {
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+      primaryCooldownUntil = Date.now() + PRIMARY_COOLDOWN_MS;
     }
   }
-  throw lastError;
+
+  // Retry fallback model with short jittered backoff to ride out brief upstream 503 spikes
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= fallbackMaxAttempts; attempt++) {
+    try {
+      return await invoke(FALLBACK_MODEL, true, AbortSignal.timeout(FALLBACK_TIMEOUT_MS));
+    } catch (err) {
+      lastErr = err;
+      if (!isRetryableModelError(err) || attempt === fallbackMaxAttempts) {
+        throw err;
+      }
+      const jitterMs = Math.floor(Math.random() * 250);
+      await sleep(350 * attempt + jitterMs);
+    }
+  }
+  throw lastErr;
 }
 
 export async function gradePdfWithGemini(params: {
@@ -74,9 +131,9 @@ export async function gradePdfWithGemini(params: {
     longitudinalMemory: params.longitudinalMemory,
   });
 
-  const response = await withRetry(() =>
+  const response = await generateWithFallback((model, isFallback, abortSignal) =>
     ai.models.generateContent({
-      model: GRADING_MODEL,
+      model,
       contents: {
         parts: [
           {
@@ -89,11 +146,15 @@ export async function gradePdfWithGemini(params: {
         ],
       },
       config: {
+        abortSignal,
         systemInstruction: GRADING_SYSTEM_PROMPT,
-        maxOutputTokens: 32768,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.HIGH,
-        },
+        ...(isFallback
+          ? {}
+          : {
+              thinkingConfig: {
+                thinkingLevel: ThinkingLevel.MEDIUM,
+              },
+            }),
         responseMimeType: 'application/json',
         responseSchema: GRADING_RESPONSE_SCHEMA,
       },
@@ -199,19 +260,22 @@ export async function synthesizeOverallFeedbackWithGemini(params: {
   const ai = getGeminiClient();
   const userPrompt = buildOverallFeedbackUserPrompt(params);
 
-  const response = await withRetry(() =>
-    ai.models.generateContent({
-      model: FEEDBACK_MODEL,
-      contents: userPrompt,
-      config: {
-        systemInstruction: OVERALL_FEEDBACK_SYSTEM_PROMPT,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
+  const response = await generateWithFallback(
+    (model, isFallback, abortSignal) =>
+      ai.models.generateContent({
+        model,
+        contents: userPrompt,
+        config: {
+          abortSignal,
+          systemInstruction: OVERALL_FEEDBACK_SYSTEM_PROMPT,
+          thinkingConfig: {
+            thinkingLevel: isFallback ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
+          },
+          responseMimeType: 'application/json',
+          responseSchema: OVERALL_FEEDBACK_RESPONSE_SCHEMA,
         },
-        responseMimeType: 'application/json',
-        responseSchema: OVERALL_FEEDBACK_RESPONSE_SCHEMA,
-      },
-    })
+      }),
+    { primaryTimeoutMs: 8_000, fallbackMaxAttempts: 3 }
   );
 
   const rawText = (response.text ?? '').trim();

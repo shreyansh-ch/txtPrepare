@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Check, Upload, X } from 'lucide-react';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { TxtPrepareLogo } from '../components/TxtPrepareLogo';
 
 interface LandingPageProps {
@@ -16,19 +17,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
   return (
     <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-fg)] flex flex-col">
       {/* Top Bar */}
-      <header className="w-full">
+      <header className="sticky top-0 z-20 w-full bg-[var(--color-bg)]/90 backdrop-blur-md border-b border-[var(--color-line)]/50 pt-[env(safe-area-inset-top)]">
         <div className="max-w-[1120px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
           <a href="#top" aria-label="txtPrepare Home" className="rounded-[6px]">
             <TxtPrepareLogo size="sm" />
           </a>
 
-          <button
-            type="button"
-            onClick={() => onGetStarted('signin')}
-            className="inline-flex items-center justify-center h-9 sm:h-9 min-h-[44px] sm:min-h-0 px-3.5 rounded-full text-[13px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Sign in
-          </button>
+          <div className="flex items-center gap-2">
+            <PWAInstallButton variant="header" />
+            <button
+              type="button"
+              onClick={() => onGetStarted('signin')}
+              className="inline-flex items-center justify-center h-9 sm:h-9 min-h-[44px] sm:min-h-0 px-3.5 rounded-full text-[13px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Sign in
+            </button>
+          </div>
         </div>
       </header>
 

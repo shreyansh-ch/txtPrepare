@@ -252,3 +252,22 @@ test('sanitizes graded paper payload to enforce Firestore blueprint bounds', () 
   assert.equal(sanitized.questionBreakdown.length, 60);
   assert.equal(buildPaperSignature(SEED_PAPERS, 'E Maths'), 'E Maths:3:seed_emath_01:78');
 });
+
+test('buildLocalOverallFeedback aggregates real weak chapters and habits from graded papers', async () => {
+  const { buildLocalOverallFeedback } = await import('./analytics');
+  const metrics = calculateReadinessMetrics(SEED_PAPERS, 'Combined');
+  const memorySummary = buildLongitudinalMemory(SEED_PAPERS, 'Combined');
+  const feedback = buildLocalOverallFeedback({
+    filter: 'Combined',
+    papers: SEED_PAPERS,
+    metrics,
+    memorySummary,
+  });
+
+  assert.ok(feedback.headline.length > 15);
+  assert.ok(feedback.allAroundSummary.includes('5 marked papers'));
+  assert.ok(feedback.topWeakChapters.length > 0);
+  assert.ok(feedback.longitudinalTrends.length > 0);
+  assert.ok(feedback.studyPlan.length > 0);
+});
+

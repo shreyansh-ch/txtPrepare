@@ -619,3 +619,156 @@ export function sanitizeOverallFeedbackPayload(
       : [],
   };
 }
+
+/**
+ * Deterministic longitudinal study-summary synthesis built strictly from the
+ * user's already-graded papers and computed metrics. Used as a graceful
+ * fallback if Gemini experiences a transient 503 capacity outage.
+ */
+export function buildLocalOverallFeedback(params: {
+  filter: SubjectFilter;
+  papers: GradedPaper[];
+  metrics: ReadinessMetrics;
+  memorySummary: LongitudinalMemorySummary;
+}): Omit<OverallFeedback, 'filter' | 'paperCountSignature' | 'updatedAt'> {
+  const { papers, metrics, memorySummary } = params;
+
+  const ordered = [...papers].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+
+  // Map chapter -> concrete advice pulled from the user's graded mistake summaries & question breakdowns
+  const adviceByChapter = new Map<string, string>();
+  const subjectByChapter = new Map<string, MathSubject>();
+  const habitCandidates: string[] = [];
+  const seenHabits = new Set<string>();
+
+  const pushHabit = (raw: string) => {
+    const clean = raw.trim().replace(/\s+/g, ' ');
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seenHabits.has(key)) return;
+    seenHabits.add(key);
+    habitCandidates.push(clean.slice(0, 160));
+  };
+
+  for (const paper of ordered) {
+    const subject = normalizeMathSubject(paper.subject);
+    for (const m of paper.mistakeSummary ?? []) {
+      const ch = m.chapter.trim();
+      if (!ch) continue;
+      if (!subjectByChapter.has(ch.toLowerCase())) {
+        subjectByChapter.set(ch.toLowerCase(), subject);
+      }
+      if (m.explanation && !adviceByChapter.has(ch.toLowerCase())) {
+        adviceByChapter.set(ch.toLowerCase(), m.explanation.trim());
+      }
+    }
+    for (const q of paper.questionBreakdown ?? []) {
+      if (q.isCorrect) continue;
+      const ch = q.topic.trim();
+      if (ch && !subjectByChapter.has(ch.toLowerCase())) {
+        subjectByChapter.set(ch.toLowerCase(), subject);
+      }
+      if (ch && q.targetedCorrection && !adviceByChapter.has(ch.toLowerCase())) {
+        adviceByChapter.set(ch.toLowerCase(), q.targetedCorrection.trim());
+      }
+    }
+  }
+
+  // Build ranked top weak chapters from computed metrics & longitudinal memory
+  const topWeakChapters: OverallFeedback['topWeakChapters'] = [];
+  const seenChapters = new Set<string>();
+
+  for (const ch of metrics.topChapters.slice(0, 5)) {
+    const key = ch.chapter.toLowerCase();
+    if (seenChapters.has(key)) continue;
+    seenChapters.add(key);
+    topWeakChapters.push({
+      chapter: ch.chapter,
+      subject: normalizeMathSubject(ch.subject),
+      mistakeCount: Math.max(1, ch.mistakeCount),
+      primaryMistakeType: ch.primaryMistakeType,
+      actionableAdvice:
+        adviceByChapter.get(key) ||
+        `Review worked examples in ${ch.chapter} to eliminate recurring ${ch.primaryMistakeType.toLowerCase()}s.`,
+    });
+  }
+
+  if (topWeakChapters.length === 0) {
+    for (const w of memorySummary.recurringWeaknesses.slice(0, 4)) {
+      const key = w.chapter.toLowerCase();
+      if (seenChapters.has(key)) continue;
+      seenChapters.add(key);
+      topWeakChapters.push({
+        chapter: w.chapter,
+        subject: subjectByChapter.get(key) ?? 'A Maths',
+        mistakeCount: Math.max(1, w.occurrences),
+        primaryMistakeType: w.mistakeType,
+        actionableAdvice:
+          adviceByChapter.get(key) ||
+          `Practice targeted ${w.chapter} questions focusing on ${w.mistakeType.toLowerCase()} checks.`,
+      });
+    }
+  }
+
+  // Build concise, specific habits costing marks directly from real mistake patterns
+  for (const item of topWeakChapters.slice(0, 3)) {
+    const plural = item.mistakeCount === 1 ? 'time' : 'times';
+    pushHabit(`${item.primaryMistakeType} in ${item.chapter} (${item.mistakeCount} ${plural})`);
+  }
+  for (const paper of ordered) {
+    for (const q of paper.questionBreakdown ?? []) {
+      if (habitCandidates.length >= 4) break;
+      if (!q.isCorrect && q.whyItHappened && q.whyItHappened.length <= 130) {
+        pushHabit(q.whyItHappened);
+      }
+    }
+  }
+
+  const primary = topWeakChapters[0];
+  const secondary = topWeakChapters[1];
+  const readiness = metrics.readinessScore ?? metrics.averageScore ?? 0;
+
+  const headline = primary
+    ? secondary
+      ? `Tighten ${primary.chapter} and ${secondary.chapter} before your next timed paper.`
+      : `Focus on ${primary.chapter} to convert lost method marks into a stronger grade.`
+    : `Keep building consistency across full timed papers at your ${readiness.toFixed(1)}% readiness.`;
+
+  const dominantMistake = metrics.mistakeTypeBreakdown[0]?.type;
+  const avgScore = metrics.averageScore ?? readiness;
+  const paperWord = metrics.paperCount === 1 ? 'paper' : 'papers';
+
+  const summaryParts: string[] = [
+    `Across ${metrics.paperCount} marked ${paperWord} (average ${avgScore.toFixed(1)}%, ${metrics.bandLabel}),`,
+  ];
+  if (primary && dominantMistake) {
+    summaryParts.push(
+      `most dropped marks come from ${dominantMistake.toLowerCase()}s—especially in ${primary.chapter}.`
+    );
+  } else if (primary) {
+    summaryParts.push(`your biggest mark gains are waiting in ${primary.chapter}.`);
+  } else {
+    summaryParts.push('your execution is steady across logged topics.');
+  }
+  if (primary?.actionableAdvice) {
+    summaryParts.push(primary.actionableAdvice);
+  }
+
+  const studyPlan: string[] = topWeakChapters.slice(0, 3).map((ch) => {
+    return `${ch.chapter}: ${ch.actionableAdvice}`;
+  });
+  if (studyPlan.length === 0) {
+    studyPlan.push('Complete one timed full paper and review any dropped method marks immediately.');
+  }
+
+  return {
+    headline,
+    allAroundSummary: summaryParts.join(' '),
+    topWeakChapters,
+    longitudinalTrends: habitCandidates.slice(0, 4),
+    studyPlan,
+  };
+}
+
