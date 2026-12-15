@@ -17,50 +17,36 @@ export class ErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      message: error?.message || 'An unexpected application error occurred.',
+      message: error?.message || 'An unexpected error occurred.',
     };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error('txtPrepare ErrorBoundary caught:', error, info);
+    console.error('ErrorBoundary caught error:', error, info);
   }
 
   render() {
     if (this.state.hasError) {
-      let displayMessage = this.state.message;
-      try {
-        const parsed = JSON.parse(this.state.message);
-        if (parsed && typeof parsed.error === 'string') {
-          displayMessage = `Database access error (${parsed.operationType}): ${parsed.error}`;
-        }
-      } catch {
-        // Keep original message
-      }
-
       return (
-        <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#060D1A] text-[#0B1F3A] dark:text-slate-100 flex items-center justify-center p-6">
-          <div className="max-w-md w-full border border-[#DCE3EE] dark:border-[#1B2C4A] bg-white dark:bg-[#0B1628] p-8">
-            <h1 className="text-lg font-bold tracking-tight mb-2 text-[#0B1F3A] dark:text-white">
-              Something interrupted your session
+        <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-fg)] flex items-center justify-center px-5">
+          <div className="max-w-md w-full rounded-[12px] bg-[var(--color-surface)] border border-[var(--color-line)] p-7 space-y-4">
+            <h1 className="text-[20px] font-semibold tracking-[-0.01em]">
+              Something went wrong
             </h1>
-            <p className="text-sm text-[#4B6382] dark:text-slate-400 leading-relaxed mb-6">
-              {displayMessage}
+            <p className="text-[15px] text-[var(--color-muted)] leading-relaxed">
+              {this.state.message}
             </p>
             <button
               type="button"
-              onClick={() => {
-                this.setState({ hasError: false, message: '' });
-                window.location.reload();
-              }}
-              className="px-4 py-2 text-sm font-semibold bg-[#0B1F3A] text-[#FACC15] dark:bg-[#FACC15] dark:text-[#0B1F3A] hover:bg-[#132B4D] dark:hover:bg-[#FDE047] transition-colors cursor-pointer"
+              onClick={() => window.location.reload()}
+              className="inline-flex items-center justify-center h-[44px] px-5 rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] text-[15px] font-medium hover:opacity-85 transition-opacity cursor-pointer"
             >
-              Reload Workspace
+              Reload page
             </button>
           </div>
         </div>
       );
     }
-
     return this.props.children;
   }
 }

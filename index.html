@@ -3,30 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>txtPrepare — E Maths & A Maths AI Exam Grader & Analytics</title>
+    <title>txtPrepare — Know where you stand before exam day</title>
     <meta
       name="description"
-      content="Focused AI exam paper grader and readiness analytics exclusively for E Maths (Elementary Mathematics) and A Maths (Additional Mathematics)."
+      content="Upload an E-Math or A-Math paper you've finished. Marked question by question to the 2027 Singapore-Cambridge SEC standard, with readiness tracking and focus chapters."
     />
-    <meta property="og:title" content="txtPrepare — E Maths & A Maths AI Exam Grader & Analytics" />
+    <meta property="og:title" content="txtPrepare — Know where you stand before exam day" />
     <meta
       property="og:description"
-      content="Focused AI exam paper grader and readiness analytics exclusively for E Maths (Elementary Mathematics) and A Maths (Additional Mathematics)."
+      content="Upload an E-Math or A-Math paper you've finished. Marked question by question to the 2027 Singapore-Cambridge SEC standard, with readiness tracking and focus chapters."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <script>
       (function () {
         try {
+          var params = new URLSearchParams(window.location.search);
+          var forced = params.get('theme');
           var stored = localStorage.getItem('txtprepare_theme');
-          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (stored === 'dark' || (!stored && prefersDark)) {
+          if (forced === 'dark' || (!forced && stored === 'dark')) {
             document.documentElement.classList.add('dark');
           } else {
             document.documentElement.classList.remove('dark');
@@ -35,7 +36,7 @@
       })();
     </script>
   </head>
-  <body class="bg-[#F7F9FC] text-[#0B1F3A] dark:bg-[#060D1A] dark:text-slate-100 antialiased selection:bg-[#FACC15] selection:text-[#0B1F3A]">
+  <body class="bg-[var(--color-bg)] text-[var(--color-fg)] antialiased selection:bg-[var(--color-accent-soft)] selection:text-[var(--color-accent-ink)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,21 +1,15 @@
 import React, { useState } from 'react';
-import { ArrowRight, Loader2, Moon, Sun } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { TxtPrepareLogo } from '../components/TxtPrepareLogo';
 
 interface NameOnboardingProps {
   initialName?: string;
-  email?: string | null;
-  isDark: boolean;
-  onToggleTheme: () => void;
   onComplete: (name: string) => Promise<void>;
   onSignOut: () => void;
 }
 
 export const NameOnboarding: React.FC<NameOnboardingProps> = ({
   initialName = '',
-  email,
-  isDark,
-  onToggleTheme,
   onComplete,
   onSignOut,
 }) => {
@@ -49,67 +43,53 @@ export const NameOnboarding: React.FC<NameOnboardingProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#060D1A] text-[#0B1F3A] dark:text-slate-100 flex flex-col">
-      <div className="h-14 px-6 flex items-center justify-between border-b border-[#DCE3EE] dark:border-[#1B2C4A] bg-white/80 dark:bg-[#060D1A]/90">
-        <TxtPrepareLogo size="sm" />
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="w-8 h-8 inline-flex items-center justify-center border border-[#DCE3EE] dark:border-[#1B2C4A] text-[#334E73] dark:text-slate-300 hover:text-[#0B1F3A] dark:hover:text-[#FACC15] transition-colors cursor-pointer"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+    <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-fg)] flex flex-col">
+      <header className="w-full">
+        <div className="max-w-[1120px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+          <TxtPrepareLogo size="sm" />
           <button
             type="button"
             onClick={onSignOut}
-            className="px-2.5 h-8 text-xs font-medium border border-[#DCE3EE] dark:border-[#1B2C4A] text-[#334E73] dark:text-slate-300 hover:border-[#0B1F3A] dark:hover:border-[#FACC15] transition-colors cursor-pointer"
+            className="h-9 px-3 rounded-full text-[13px] font-medium text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
           >
-            Sign Out
+            Sign out
           </button>
         </div>
-      </div>
+      </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-[440px] border border-[#DCE3EE] dark:border-[#1B2C4A] bg-white dark:bg-[#0B1628] p-8 sm:p-10">
-          <div className="mb-6">
-            <TxtPrepareLogo size="md" />
+      <main className="flex-1 flex justify-center px-5 pt-20 sm:pt-28 pb-20">
+        <form
+          onSubmit={handleSubmit}
+          className="w-full max-w-[420px] flex flex-col gap-8"
+          noValidate
+        >
+          <div className="flex flex-col gap-2">
+            <h1 className="text-[28px] font-semibold leading-[1.25] tracking-[-0.02em] text-[var(--color-fg)]">
+              <label htmlFor="ob-name">What should we call you?</label>
+            </h1>
+            <p className="text-[15px] text-[var(--color-muted)]">
+              We&apos;ll use this on your dashboard.
+            </p>
           </div>
 
-          <h1 className="text-2xl font-bold tracking-tight text-[#0B1F3A] dark:text-white leading-snug mb-2">
-            What should we call you?
-          </h1>
-          <p className="text-sm text-[#4B6382] dark:text-slate-400 leading-relaxed mb-7">
-            Your name will greet you on your E Maths &amp; A Maths readiness dashboard every time you log in.
-            {email ? ` Signed in as ${email}.` : ''}
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            <div>
-              <label
-                htmlFor="student-name-input"
-                className="block text-xs font-semibold text-[#0B1F3A] dark:text-slate-200 mb-1.5"
-              >
-                Your first name or preferred name
-              </label>
-              <input
-                id="student-name-input"
-                type="text"
-                autoFocus
-                maxLength={60}
-                value={name}
-                disabled={submitting}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Ryan, Mei Ling, Shreyansh"
-                className="w-full h-11 px-3.5 text-sm bg-[#F7F9FC] dark:bg-[#060D1A] border border-[#CBD5E4] dark:border-[#243B61] text-[#0B1F3A] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0B1F3A] dark:focus:border-[#FACC15] transition-colors"
-              />
-            </div>
+          <div className="flex flex-col gap-4">
+            <input
+              id="ob-name"
+              type="text"
+              autoComplete="given-name"
+              autoFocus
+              maxLength={60}
+              value={name}
+              disabled={submitting}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Mei Ling"
+              className="tp-input !h-[52px] !text-[17px]"
+            />
 
             {error && (
               <div
                 role="alert"
-                className="p-3 text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60"
+                className="px-3.5 py-2.5 rounded-[8px] bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] text-[13px]"
               >
                 {error}
               </div>
@@ -118,19 +98,16 @@ export const NameOnboarding: React.FC<NameOnboardingProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-sm font-semibold bg-[#FACC15] text-[#0B1F3A] hover:bg-[#FDE047] disabled:opacity-60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0B1F3A] dark:focus-visible:ring-[#FACC15]"
+              className="w-full h-[44px] px-5 rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-85 disabled:opacity-40 transition-opacity duration-150 cursor-pointer"
             >
               {submitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
               ) : (
-                <>
-                  <span>Continue to Dashboard</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </>
+                <span>Continue</span>
               )}
             </button>
-          </form>
-        </div>
+          </div>
+        </form>
       </main>
     </div>
   );

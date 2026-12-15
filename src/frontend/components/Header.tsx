@@ -1,92 +1,207 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LogOut, Moon, Sun } from 'lucide-react';
 import { TxtPrepareLogo } from './TxtPrepareLogo';
 
-export type WorkspaceView = 'dashboard' | 'upload';
+export type WorkspaceView = 'dashboard' | 'upload' | 'material';
 
 interface HeaderProps {
   activeView: WorkspaceView;
   onSelectView: (view: WorkspaceView) => void;
+  userName: string;
+  userEmail?: string | null;
   isDark: boolean;
-  onToggleTheme: () => void;
+  onSetTheme: (dark: boolean) => void;
   onSignOut: () => void;
 }
 
 const NAV_ITEMS: Array<{ id: WorkspaceView; label: string }> = [
   { id: 'dashboard', label: 'Dashboard' },
-  { id: 'upload', label: 'Upload Paper' },
+  { id: 'upload', label: 'Upload' },
+  { id: 'material', label: 'Material' },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
   activeView,
   onSelectView,
+  userName,
+  userEmail,
   isDark,
-  onToggleTheme,
+  onSetTheme,
   onSignOut,
 }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const initial = (userName.trim().charAt(0) || 'S').toUpperCase();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(e.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
   return (
-    <header className="sticky top-0 z-30 h-14 border-b border-[#DCE3EE] dark:border-[#1B2C4A] bg-white/95 dark:bg-[#060D1A]/95 backdrop-blur-sm">
-      <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
-        <button
-          type="button"
-          onClick={() => onSelectView('dashboard')}
-          className="inline-flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B1F3A] dark:focus-visible:ring-[#FACC15] rounded-sm"
-          aria-label="txtPrepare Dashboard"
-        >
-          <TxtPrepareLogo size="sm" hideWordmarkOnMobile />
-        </button>
+    <header className="relative z-20 w-full bg-transparent">
+      <div className="max-w-[1120px] mx-auto px-5 sm:px-8">
+        <div className="h-16 flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => onSelectView('dashboard')}
+            className="inline-flex items-center cursor-pointer rounded-[6px]"
+            aria-label="txtPrepare Dashboard"
+          >
+            <TxtPrepareLogo size="sm" />
+          </button>
 
-        <nav
-          aria-label="Primary navigation"
-          role="tablist"
-          className="flex items-center h-full gap-5 sm:gap-7"
-        >
-          {NAV_ITEMS.map((item) => {
-            const isActive = activeView === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => onSelectView(item.id)}
-                className={`relative h-full inline-flex items-center text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none ${
-                  isActive
-                    ? 'text-[#0B1F3A] dark:text-white'
-                    : 'text-[#5B7290] dark:text-slate-400 hover:text-[#0B1F3A] dark:hover:text-slate-200'
-                }`}
+          {/* Desktop centered pill navigation */}
+          <nav
+            aria-label="Main"
+            className="hidden sm:flex items-center gap-1"
+          >
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => onSelectView(item.id)}
+                  className={`inline-flex items-center justify-center h-9 px-3.5 rounded-full text-[15px] font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive
+                      ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Avatar & Dropdown Menu */}
+          <div ref={menuContainerRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label={`Account menu for ${userName}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              className="w-9 h-9 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] inline-flex items-center justify-center text-[15px] font-semibold transition-opacity duration-150 hover:opacity-85 cursor-pointer"
+            >
+              {initial}
+            </button>
+
+            {menuOpen && (
+              <div
+                role="menu"
+                className="tp-animate-fade tp-shadow-soft absolute right-0 top-12 w-[248px] p-2 rounded-[12px] bg-[var(--color-surface)] z-30"
               >
-                {item.label}
-                {isActive && (
-                  <span
-                    className="absolute inset-x-0 bottom-0 h-[2.5px] bg-[#EAB308] dark:bg-[#FACC15]"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+                <div className="px-3 pt-2 pb-3 flex flex-col gap-0.5">
+                  <span className="text-[15px] font-medium text-[var(--color-fg)] truncate">
+                    {userName}
+                  </span>
+                  {userEmail && (
+                    <span className="text-[13px] text-[var(--color-muted)] truncate">
+                      {userEmail}
+                    </span>
+                  )}
+                </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="w-8 h-8 inline-flex items-center justify-center border border-[#DCE3EE] dark:border-[#1B2C4A] text-[#334E73] dark:text-slate-300 hover:text-[#0B1F3A] dark:hover:text-[#FACC15] hover:border-[#0B1F3A] dark:hover:border-[#FACC15]/60 transition-colors cursor-pointer"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+                <div className="px-3 pt-1 pb-3 flex items-center justify-between gap-3">
+                  <span className="text-[13px] text-[var(--color-muted)]">Theme</span>
+                  <div
+                    role="group"
+                    aria-label="Theme"
+                    className="inline-flex p-[3px] rounded-full bg-[var(--color-hover)]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSetTheme(false)}
+                      aria-pressed={!isDark}
+                      className={`h-[30px] px-3 rounded-full inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
+                        !isDark
+                          ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                          : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
+                      }`}
+                    >
+                      <Sun className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      <span>Light</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSetTheme(true)}
+                      aria-pressed={isDark}
+                      className={`h-[30px] px-3 rounded-full inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
+                        isDark
+                          ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(0,0,0,0.2)]'
+                          : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
+                      }`}
+                    >
+                      <Moon className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      <span>Dark</span>
+                    </button>
+                  </div>
+                </div>
 
-          <button
-            type="button"
-            onClick={onSignOut}
-            aria-label="Sign Out"
-            className="h-8 px-2 sm:px-3 inline-flex items-center gap-1.5 text-xs font-medium border border-[#DCE3EE] dark:border-[#1B2C4A] text-[#334E73] dark:text-slate-300 hover:text-[#0B1F3A] dark:hover:text-[#FACC15] hover:border-[#0B1F3A] dark:hover:border-[#FACC15]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Sign Out</span>
-          </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onSignOut();
+                  }}
+                  className="w-full h-[44px] px-3 rounded-[8px] flex items-center gap-3 text-[15px] font-normal text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors duration-150 text-left cursor-pointer"
+                >
+                  <LogOut className="w-[18px] h-[18px]" strokeWidth={1.5} aria-hidden="true" />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Mobile second-row pill navigation */}
+        <div className="sm:hidden pb-2">
+          <nav aria-label="Main mobile navigation" className="flex items-center justify-between gap-1">
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => onSelectView(item.id)}
+                  className={`flex-1 h-[44px] inline-flex items-center justify-center rounded-full text-[15px] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
         </div>
       </div>
     </header>

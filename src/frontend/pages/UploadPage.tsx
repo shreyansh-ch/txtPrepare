@@ -1,11 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { FileText, History, Loader2, Upload, X } from 'lucide-react';
-import {
-  buildLongitudinalMemory,
-  MATH_SUBJECTS,
-  type GradedPaper,
-  type MathSubject,
-} from '../../backend';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, FileText, Upload, X } from 'lucide-react';
+import type { GradedPaper, MathSubject } from '../../backend';
 
 interface UploadPageProps {
   existingPapers: GradedPaper[];
@@ -13,308 +8,443 @@ interface UploadPageProps {
     file: File;
     subject: MathSubject;
     contextNotes: string;
+    signal?: AbortSignal;
   }) => Promise<void>;
 }
 
-const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
+const MAX_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
 
-export const UploadPage: React.FC<UploadPageProps> = ({
-  existingPapers,
-  onSubmitPaper,
-}) => {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [subject, setSubject] = useState<MathSubject>('E Maths');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+function detectSubjectFromFileName(fileName: string): MathSubject | null {
+  const lower = fileName.toLowerCase();
+  if (
+    lower.includes('amath') ||
+    lower.includes('a-math') ||
+    lower.includes('a_math') ||
+    lower.includes('a math') ||
+    lower.includes('additional') ||
+    lower.includes('k341') ||
+    lower.includes('4049')
+  ) {
+    return 'A Maths';
+  }
+  if (
+    lower.includes('emath') ||
+    lower.includes('e-math') ||
+    lower.includes('e_math') ||
+    lower.includes('e math') ||
+    lower.includes('elementary') ||
+    lower.includes('k310') ||
+    lower.includes('4052')
+  ) {
+    return 'E Maths';
+  }
+  return null;
+}
+
+async function estimatePdfPageCount(file: File): Promise<number | null> {
+  try {
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    // Decode latin1 chunk safely for /Type /Page pattern detection
+    const chunkSize = 0x8000;
+    let text = '';
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      text += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    const matches = text.match(/\/Type\s*\/Page\b(?!s)/g);
+    if (matches && matches.length > 0 && matches.length <= 200) {
+      return matches.length;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export const UploadPage: React.FC<UploadPageProps> = ({ onSubmitPaper }) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const [file, setFile] = useState<File | null>(null);
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const [subject, setSubject] = useState<MathSubject>('A Maths');
   const [contextNotes, setContextNotes] = useState('');
   const [isDragging, setIsDragging] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('');
+
+  const [isMarking, setIsMarking] = useState(false);
+  const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const memoryPreview = useMemo(
-    () => buildLongitudinalMemory(existingPapers, subject),
-    [existingPapers, subject]
-  );
+  useEffect(() => {
+    if (!isMarking) return;
+    setActiveStepIndex(1);
 
-  const validateAndAttachFile = (file: File | undefined | null) => {
+    const t1 = window.setTimeout(() => setActiveStepIndex(2), 4500);
+    const t2 = window.setTimeout(() => setActiveStepIndex(3), 12000);
+
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [isMarking]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const handleSelectFile = async (selected: File | null) => {
     setError(null);
-    if (!file) return;
+    if (!selected) return;
+
     const isPdf =
-      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      selected.type === 'application/pdf' || selected.name.toLowerCase().endsWith('.pdf');
     if (!isPdf) {
-      setError('Please upload a PDF file (.pdf). Scanned handwritten papers and iPad exports are supported.');
+      setError('Please upload a PDF file. Handwritten scans and iPad exports as PDF both work.');
       return;
     }
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      setError('PDF exceeds the 25 MB upload limit. Please compress or split the file.');
+    if (selected.size > MAX_FILE_BYTES) {
+      setError('File exceeds the 25 MB limit. Please compress or split the PDF and try again.');
       return;
     }
-    setSelectedFile(file);
+
+    setFile(selected);
+    const detected = detectSubjectFromFileName(selected.name);
+    if (detected) {
+      setSubject(detected);
+    }
+
+    const pages = await estimatePdfPageCount(selected);
+    setPageCount(pages);
   };
 
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+  const handleClearFile = () => {
+    setFile(null);
+    setPageCount(null);
+    setError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    validateAndAttachFile(e.dataTransfer.files?.[0]);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
+    setIsDragging(false);
+    const dropped = e.dataTransfer.files?.[0] ?? null;
+    void handleSelectFile(dropped);
+  };
+
+  const handleStartMarking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!file || isMarking) return;
+
     setError(null);
-
-    if (!selectedFile) {
-      setError('Please select or drop a completed PDF paper before submitting.');
-      return;
-    }
-
-    setSubmitting(true);
-    setStatusMessage(
-      `Running handwriting OCR, strict ${subject} grading, and longitudinal trend comparison…`
-    );
+    setIsMarking(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
       await onSubmitPaper({
-        file: selectedFile,
+        file,
         subject,
         contextNotes: contextNotes.trim(),
+        signal: controller.signal,
       });
-      setSelectedFile(null);
-      setContextNotes('');
-      setStatusMessage('');
     } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'AbortError') {
+        setIsMarking(false);
+        return;
+      }
       setError(
         err instanceof Error
           ? err.message
-          : 'An error occurred while grading this paper. Please try again.'
+          : 'Unable to mark this paper right now. Please try again.'
       );
-      setStatusMessage('');
+      setIsMarking(false);
     } finally {
-      setSubmitting(false);
+      abortRef.current = null;
     }
   };
 
+  const handleCancelMarking = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsMarking(false);
+  };
+
+  const markingSteps = [
+    pageCount ? `Read ${pageCount} pages` : 'Read paper pages',
+    'Matching questions to the mark scheme',
+    'Marking each answer',
+    'Updating your readiness',
+  ];
+
+  const progressPercent = [18, 42, 72, 92][activeStepIndex] ?? 42;
+  const formattedSizeMB = file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : '';
+
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold tracking-tight text-[#0B1F3A] dark:text-white mb-1.5">
-          Upload Completed Math Paper
+    <div className="max-w-[680px] mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-16">
+      <div className="mb-7">
+        <h1 className="text-[28px] sm:text-[32px] font-semibold tracking-[-0.025em] text-[var(--color-fg)] leading-tight">
+          Upload a paper
         </h1>
-        <p className="text-sm text-[#4B6382] dark:text-slate-400">
-          Tag your PDF as E Maths or A Maths. Every handwritten step is read, marked strictly out of total marks, and cross-checked against your past mistake history.
+        <p className="mt-1.5 text-[15px] text-[var(--color-muted)]">
+          One E-Math or A-Math paper per PDF. Every question is marked to the SEAB standard.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-        {/* Strict Subject Selector: ONLY E Maths and A Maths */}
-        <div>
-          <span
-            id="subject-selector-label"
-            className="block text-xs font-semibold text-[#0B1F3A] dark:text-slate-200 mb-2"
-          >
-            Select Subject (Required)
-          </span>
-          <div
-            role="radiogroup"
-            aria-labelledby="subject-selector-label"
-            className="grid grid-cols-2 gap-3"
-          >
-            {MATH_SUBJECTS.map((option) => {
-              const selected = subject === option;
-              const subtitle =
-                option === 'E Maths' ? 'Elementary Mathematics' : 'Additional Mathematics';
+      {isMarking && file ? (
+        /* State 3: Marking in progress */
+        <div
+          className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-7"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex items-center gap-3.5">
+            <span
+              className="w-11 h-11 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <FileText className="w-5 h-5" strokeWidth={1.6} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[var(--color-fg)]">
+                Marking your paper
+              </h2>
+              <p className="text-[13px] text-[var(--color-muted)] truncate mt-0.5">
+                {file.name}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 h-1.5 w-full rounded-full bg-[var(--color-sand-soft)] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-700"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+
+          <ol className="mt-6 space-y-3.5">
+            {markingSteps.map((stepLabel, idx) => {
+              const isDone = idx < activeStepIndex;
+              const isCurrent = idx === activeStepIndex;
+
               return (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  disabled={submitting}
-                  onClick={() => setSubject(option)}
-                  className={`p-4 text-left border transition-colors cursor-pointer ${
-                    selected
-                      ? 'border-[#0B1F3A] dark:border-[#FACC15] bg-[#0B1F3A] text-white dark:bg-[#132B4D]'
-                      : 'border-[#DCE3EE] dark:border-[#1B2C4A] bg-white dark:bg-[#0B1628] text-[#0B1F3A] dark:text-slate-200 hover:border-[#0B1F3A]/50 dark:hover:border-[#FACC15]/50'
-                  }`}
-                >
-                  <div
-                    className={`text-sm font-bold ${
-                      selected ? 'text-[#FACC15]' : 'text-[#0B1F3A] dark:text-white'
+                <li key={stepLabel} className="flex items-center gap-3">
+                  {isDone ? (
+                    <span className="w-5 h-5 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] flex items-center justify-center shrink-0">
+                      <Check className="w-3 h-3" strokeWidth={2.2} />
+                    </span>
+                  ) : isCurrent ? (
+                    <span className="w-5 h-5 rounded-full border-2 border-[var(--color-accent-ink)] flex items-center justify-center shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent-ink)]" />
+                    </span>
+                  ) : (
+                    <span className="w-5 h-5 rounded-full border border-[var(--color-line)] shrink-0" />
+                  )}
+                  <span
+                    className={`text-[14px] ${
+                      isCurrent
+                        ? 'font-medium text-[var(--color-fg)]'
+                        : isDone
+                        ? 'text-[var(--color-fg)]'
+                        : 'text-[var(--color-muted)]'
                     }`}
                   >
-                    {option}
-                  </div>
-                  <div
-                    className={`text-xs mt-0.5 ${
-                      selected ? 'text-slate-300' : 'text-[#5B7290] dark:text-slate-400'
-                    }`}
-                  >
-                    {subtitle}
-                  </div>
-                </button>
+                    {stepLabel}
+                  </span>
+                </li>
               );
             })}
+          </ol>
+
+          {contextNotes.trim() && (
+            <div className="mt-6 rounded-[8px] bg-[var(--color-bg)] px-4 py-3">
+              <p className="text-[12px] text-[var(--color-muted)]">Your notes</p>
+              <p className="text-[14px] text-[var(--color-fg)] mt-1 whitespace-pre-wrap">
+                {contextNotes.trim()}
+              </p>
+            </div>
+          )}
+
+          <div className="mt-6 pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-[13px] text-[var(--color-muted)]">
+              Your dashboard updates when marking finishes.
+            </p>
+            <button
+              type="button"
+              onClick={handleCancelMarking}
+              className="self-start sm:self-auto rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] px-4 min-h-[38px] text-[13px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer"
+            >
+              Cancel marking
+            </button>
           </div>
         </div>
-
-        {/* Longitudinal Memory Context Strip */}
-        <div className="border border-[#DCE3EE] dark:border-[#1B2C4A] bg-white dark:bg-[#0B1628] px-4 py-3 flex items-start gap-3 text-xs text-[#3D5575] dark:text-slate-300">
-          <History className="w-4 h-4 text-[#854D0E] dark:text-[#FACC15] shrink-0 mt-0.5" aria-hidden="true" />
-          <div>
-            {memoryPreview.totalPapersGraded > 0 ? (
-              <span>
-                <strong className="font-semibold text-[#0B1F3A] dark:text-white">
-                  Longitudinal memory active:
-                </strong>{' '}
-                {memoryPreview.totalPapersGraded} prior {subject}{' '}
-                {memoryPreview.totalPapersGraded === 1 ? 'paper' : 'papers'} will be cross-checked
-                {memoryPreview.recurringWeaknesses.length > 0
-                  ? ` (watching recurring patterns in ${memoryPreview.recurringWeaknesses
-                      .slice(0, 3)
-                      .map((w) => w.chapter)
-                      .join(', ')}).`
-                  : '.'}
-              </span>
-            ) : (
-              <span>
-                <strong className="font-semibold text-[#0B1F3A] dark:text-white">
-                  Baseline {subject} paper:
-                </strong>{' '}
-                Your first graded script establishes your recurring mistake profile for future papers.
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Drag-and-Drop PDF Upload Area */}
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (!submitting) setIsDragging(true);
-          }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={handleDrop}
-          className={`border border-dashed transition-colors p-8 sm:p-12 text-center ${
-            isDragging
-              ? 'border-[#0B1F3A] dark:border-[#FACC15] bg-[#FEF9C3]/40 dark:bg-[#FACC15]/10'
-              : 'border-[#CBD5E4] dark:border-[#243B61] bg-white dark:bg-[#0B1628] hover:border-[#0B1F3A] dark:hover:border-[#FACC15]'
-          }`}
-        >
+      ) : (
+        /* State 1 (Empty) & State 2 (File selected) */
+        <form onSubmit={handleStartMarking} className="space-y-6">
           <input
             ref={fileInputRef}
-            id="pdf-upload-input"
             type="file"
             accept="application/pdf,.pdf"
-            disabled={submitting}
-            onChange={(e) => validateAndAttachFile(e.target.files?.[0])}
-            className="sr-only"
+            className="hidden"
+            onChange={(e) => void handleSelectFile(e.target.files?.[0] ?? null)}
           />
 
-          {selectedFile ? (
-            <div className="space-y-4">
-              <div className="w-11 h-11 mx-auto flex items-center justify-center bg-[#0B1F3A] text-[#FACC15] dark:bg-[#FACC15] dark:text-[#0B1F3A]">
-                <FileText className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-[#0B1F3A] dark:text-white break-all">
-                  {selectedFile.name}
-                </p>
-                <p className="text-xs font-mono tabular-nums text-[#5B7290] dark:text-slate-400 mt-1">
-                  {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB · {subject} PDF
-                </p>
-              </div>
-              {!submitting && (
+          {!file ? (
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className={`rounded-[16px] border-[1.5px] border-dashed px-6 py-11 sm:py-12 text-center transition-colors cursor-pointer ${
+                isDragging
+                  ? 'border-[var(--color-accent-ink)] bg-[var(--color-accent-soft)]/35'
+                  : 'border-[var(--color-sand)]/70 bg-[var(--color-surface)] hover:border-[var(--color-accent-ink)]/70'
+              }`}
+            >
+              <span
+                className="mx-auto w-11 h-11 rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] flex items-center justify-center"
+                aria-hidden="true"
+              >
+                <Upload className="w-5 h-5" strokeWidth={1.6} />
+              </span>
+
+              <p className="mt-4 text-[16px] font-medium text-[var(--color-fg)]">
+                Drop your paper PDF here
+              </p>
+              <p className="mt-1 text-[13px] text-[var(--color-muted)]">
+                Handwritten scans and iPad exports, up to 25 MB
+              </p>
+
+              <div className="mt-5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedFile(null);
-                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    fileInputRef.current?.click();
                   }}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5B7290] dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] px-5 min-h-[42px] text-[14px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Remove PDF</span>
+                  Choose file
                 </button>
-              )}
+              </div>
             </div>
           ) : (
-            <div className="space-y-4">
-              <div className="w-11 h-11 mx-auto flex items-center justify-center border border-[#DCE3EE] dark:border-[#243B61] bg-[#F7F9FC] dark:bg-[#060D1A] text-[#0B1F3A] dark:text-[#FACC15]">
-                <Upload className="w-5 h-5" aria-hidden="true" />
+            <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] px-5 py-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <span
+                  className="w-11 h-11 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] flex items-center justify-center shrink-0"
+                  aria-hidden="true"
+                >
+                  <FileText className="w-5 h-5" strokeWidth={1.6} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[15px] font-medium text-[var(--color-fg)] break-all leading-snug">
+                    {file.name}
+                  </p>
+                  <p className="text-[13px] text-[var(--color-muted)] mt-0.5 tabular-nums">
+                    {formattedSizeMB}
+                    {pageCount ? ` · ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}` : ' · PDF'}
+                  </p>
+                </div>
               </div>
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-[#0B1F3A] dark:text-white">
-                  Drop your completed {subject} PDF here
-                </p>
-                <p className="text-xs text-[#5B7290] dark:text-slate-400">
-                  Scanned handwritten scripts, GoodNotes / Notability exports, or typed PDFs up to 25 MB.
-                </p>
-              </div>
+
               <button
                 type="button"
-                disabled={submitting}
-                onClick={() => fileInputRef.current?.click()}
-                className="px-4 h-9 text-xs font-semibold border border-[#0B1F3A] dark:border-[#FACC15] text-[#0B1F3A] dark:text-[#FACC15] hover:bg-[#0B1F3A] hover:text-[#FACC15] dark:hover:bg-[#FACC15] dark:hover:text-[#0B1F3A] transition-colors cursor-pointer"
+                onClick={handleClearFile}
+                aria-label="Remove selected file"
+                className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
               >
-                Choose PDF File
+                <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
           )}
-        </div>
 
-        {/* Optional Context / Scope Input */}
-        <div>
-          <label
-            htmlFor="grading-context-notes"
-            className="block text-xs font-semibold text-[#0B1F3A] dark:text-slate-200 mb-1.5"
-          >
-            Optional scope or marking notes
-          </label>
-          <input
-            id="grading-context-notes"
-            type="text"
-            maxLength={1000}
-            disabled={submitting}
-            value={contextNotes}
-            onChange={(e) => setContextNotes(e.target.value)}
-            placeholder="e.g., Grade Paper 2 only; I skipped Q10"
-            className="w-full h-11 px-3.5 text-sm bg-white dark:bg-[#0B1628] border border-[#CBD5E4] dark:border-[#243B61] text-[#0B1F3A] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0B1F3A] dark:focus:border-[#FACC15] transition-colors"
-          />
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="p-3.5 text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 leading-relaxed"
-          >
-            {error}
+          {/* Subject Selection Chips (auto-detected from filename when possible, always adjustable) */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-[13px] font-medium text-[var(--color-fg)]">
+              Syllabus
+            </span>
+            <div className="inline-flex items-center gap-2" role="radiogroup" aria-label="Paper subject">
+              {(
+                [
+                  { value: 'E Maths', code: 'K310', label: 'E-Math' },
+                  { value: 'A Maths', code: 'K341', label: 'A-Math' },
+                ] as const
+              ).map((option) => {
+                const selected = subject === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setSubject(option.value)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 min-h-[36px] text-[13px] font-medium transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]'
+                        : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-muted)] hover:text-[var(--color-fg)]'
+                    }`}
+                  >
+                    <span className="font-mono text-[11px]">{option.code}</span>
+                    <span>{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        )}
 
-        {statusMessage && (
-          <div
-            role="status"
-            className="p-3.5 text-xs text-[#0B1F3A] dark:text-[#FACC15] bg-[#FEF9C3]/60 dark:bg-[#FACC15]/10 border border-[#EAB308]/60 dark:border-[#FACC15]/30 flex items-center gap-2.5"
-          >
-            <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-            <span>{statusMessage}</span>
+          {/* Optional Notes */}
+          <div>
+            <label
+              htmlFor="upload-notes"
+              className="block text-[13px] font-medium text-[var(--color-fg)] mb-2"
+            >
+              Notes <span className="font-normal text-[var(--color-muted)]">(optional)</span>
+            </label>
+            <textarea
+              id="upload-notes"
+              value={contextNotes}
+              onChange={(e) => setContextNotes(e.target.value)}
+              rows={3}
+              placeholder="e.g. Mark Paper 2 only, skipped Q11"
+              className="tp-input"
+            />
           </div>
-        )}
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full h-12 px-5 inline-flex items-center justify-center gap-2 text-sm font-bold bg-[#FACC15] text-[#0B1F3A] hover:bg-[#FDE047] border border-[#EAB308] disabled:opacity-60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0B1F3A] dark:focus-visible:ring-[#FACC15]"
-        >
-          {submitting ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              <span>Grading {subject} Script…</span>
-            </>
-          ) : (
-            <span>Upload &amp; Grade {subject} Paper</span>
+          {error && (
+            <div
+              role="alert"
+              className="rounded-[8px] bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] px-4 py-3 text-[13px]"
+            >
+              {error}
+            </div>
           )}
-        </button>
-      </form>
+
+          {/* Submit */}
+          <div className="flex justify-end pt-1">
+            <button
+              type="submit"
+              disabled={!file}
+              className="w-full sm:w-auto inline-flex items-center justify-center rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] px-6 min-h-[46px] sm:min-h-[42px] text-[14px] font-medium hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Mark my paper
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 };

@@ -1,28 +1,188 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@layer base {
-  :root {
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  }
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
+  --color-bg: #FFEEDB;
+  --color-surface: #FFF8F0;
+  --color-fg: #2B2219;
+  --color-muted: #6E5A3D;
+  --color-sand: #AA8F66;
+  --color-sand-soft: #F0DFC6;
+  --color-sand-ink: #6E5A3D;
+  --color-line: #EBD5B8;
+  --color-accent: #61C9A8;
+  --color-accent-ink: #23735A;
+  --color-accent-soft: #D7F1E7;
+  --color-warning: #ED9B40;
+  --color-warning-ink: #8F4F0A;
+  --color-warning-soft: #FCE0BF;
+  --color-danger: #BA3B46;
+  --color-danger-ink: #9A2E38;
+  --color-danger-soft: #F7D9D6;
+  --color-on-fg: #FFF8F0;
+  --color-hover: #F8E3CA;
+  --color-skeleton: #F3DEC4;
+
+  --radius-input: 8px;
+  --radius-card: 12px;
+  --shadow-soft: 0 1px 2px rgb(43 34 25 / 0.05), 0 8px 24px rgb(43 34 25 / 0.07);
+}
+
+:root {
+  --color-bg: #FFEEDB;
+  --color-surface: #FFF8F0;
+  --color-fg: #2B2219;
+  --color-muted: #6E5A3D;
+  --color-sand: #AA8F66;
+  --color-sand-soft: #F0DFC6;
+  --color-sand-ink: #6E5A3D;
+  --color-line: #EBD5B8;
+  --color-accent: #61C9A8;
+  --color-accent-ink: #23735A;
+  --color-accent-soft: #D7F1E7;
+  --color-warning: #ED9B40;
+  --color-warning-ink: #8F4F0A;
+  --color-warning-soft: #FCE0BF;
+  --color-danger: #BA3B46;
+  --color-danger-ink: #9A2E38;
+  --color-danger-soft: #F7D9D6;
+  --color-on-fg: #FFF8F0;
+  --color-hover: #F8E3CA;
+  --color-skeleton: #F3DEC4;
+  --color-scrim: rgba(43, 34, 25, 0.32);
+  --shadow-soft: 0 1px 2px rgba(43, 34, 25, 0.05), 0 8px 24px rgba(43, 34, 25, 0.07);
+}
+
+.dark {
+  --color-bg: #16120D;
+  --color-surface: #201A13;
+  --color-fg: #FFEEDB;
+  --color-muted: #BBA27C;
+  --color-sand: #AA8F66;
+  --color-sand-soft: rgba(170, 143, 102, 0.18);
+  --color-sand-ink: #CDB48E;
+  --color-line: #352B1F;
+  --color-accent: #61C9A8;
+  --color-accent-ink: #61C9A8;
+  --color-accent-soft: rgba(97, 201, 168, 0.14);
+  --color-warning: #ED9B40;
+  --color-warning-ink: #ED9B40;
+  --color-warning-soft: rgba(237, 155, 64, 0.14);
+  --color-danger: #E3727C;
+  --color-danger-ink: #E3727C;
+  --color-danger-soft: rgba(227, 114, 124, 0.14);
+  --color-on-fg: #16120D;
+  --color-hover: #2A2219;
+  --color-skeleton: #2A2219;
+  --color-scrim: rgba(0, 0, 0, 0.55);
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+@layer base {
   html {
     font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--color-fg);
+    background-color: var(--color-bg);
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
   }
 
   body {
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    margin: 0;
   }
 
   code, pre, .font-mono {
     font-family: var(--font-mono);
   }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-ink);
+    outline-offset: 2px;
+  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.tp-highlight {
+  background: linear-gradient(
+    transparent 60%,
+    var(--color-warning-soft) 60%,
+    var(--color-warning-soft) 92%,
+    transparent 92%
+  );
+  padding: 0 0.06em;
+}
+
+.tp-input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-input);
+  background-color: var(--color-surface);
+  color: var(--color-fg);
+  font-size: 15px;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.tp-input::placeholder {
+  color: var(--color-muted);
+}
+
+.tp-input:focus {
+  outline: none;
+  border-color: var(--color-accent-ink);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
+textarea.tp-input {
+  height: auto;
+  min-height: 96px;
+  padding: 12px 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.tp-shadow-soft {
+  box-shadow: var(--shadow-soft);
+}
+
+@keyframes tp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tp-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.tp-animate-fade {
+  animation: tp-fade-in 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.tp-animate-drawer {
+  animation: tp-drawer-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

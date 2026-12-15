@@ -2,6 +2,8 @@ export type MathSubject = 'E Maths' | 'A Maths';
 
 export type SubjectFilter = 'Combined' | MathSubject;
 
+export type PaperType = 'Prelim' | 'Specimen' | 'School exam' | 'Worksheet';
+
 export type MistakeType =
   | 'None'
   | 'Conceptual Error'
@@ -53,6 +55,9 @@ export interface GradedPaper {
   title: string;
   subject: MathSubject;
   fileName: string;
+  paperType?: PaperType;
+  difficultyMultiplier?: number;
+  paperNumber?: string;
   totalQuestionsAttempted: number;
   questionsCorrect: number;
   questionsWrong: number;
@@ -123,6 +128,8 @@ export interface MistakeTypeStat {
 export interface ReadinessMetrics {
   readinessScore: number | null;
   bandLabel: string;
+  averageScore: number | null;
+  averageDifficulty: number | null;
   recentAccuracy: number | null;
   markTrendDelta: number | null;
   mistakeSeverityPenalty: number;

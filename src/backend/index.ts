@@ -2,6 +2,7 @@ import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -13,10 +14,18 @@ import {
   buildPaperSignature,
   calculateReadinessMetrics,
   filterPapersBySubject,
+  inferPaperMetadata,
   normalizeMathSubject,
   sanitizeGradedPaperPayload,
   sanitizeOverallFeedbackPayload,
 } from './analytics';
+import {
+  getFocusChapterNames,
+  getSubjectCode,
+  getSubjectShortLabel,
+  matchCanonicalChapter,
+  SEC_SYLLABUS,
+} from './syllabus';
 import {
   deleteGradedPaper,
   fetchCachedOverallFeedback,
@@ -39,12 +48,19 @@ import type {
 } from './types';
 
 export * from './types';
+export type { SubjectCode, SyllabusChapter, SyllabusSubjectGroup } from './syllabus';
 export {
   buildLongitudinalMemory,
   buildPaperSignature,
   calculateReadinessMetrics,
   filterPapersBySubject,
+  getFocusChapterNames,
+  getSubjectCode,
+  getSubjectShortLabel,
+  inferPaperMetadata,
+  matchCanonicalChapter,
   normalizeMathSubject,
+  SEC_SYLLABUS,
   SEED_OVERALL_FEEDBACK,
   SEED_PAPERS,
 };
@@ -92,7 +108,7 @@ export async function signInWithEmailAccount(email: string, password: string): P
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/operation-not-allowed') {
       throw new Error(
-        'Email/Password sign-in is not yet enabled in this Firebase project. Use "Continue with Google" above, or enable Email/Password under Authentication > Sign-in method in the Firebase Console.'
+        'Email/Password sign-in is not yet enabled in this Firebase project. Use "Continue with Google" above.'
       );
     }
     if (
@@ -122,13 +138,29 @@ export async function signUpWithEmailAccount(
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/operation-not-allowed') {
       throw new Error(
-        'Email/Password sign-in is not yet enabled in this Firebase project. Use "Continue with Google" above, or enable Email/Password under Authentication > Sign-in method in the Firebase Console.'
+        'Email/Password sign-in is not yet enabled in this Firebase project. Use "Continue with Google" above.'
       );
     }
     if (code === 'auth/email-already-in-use') {
-      throw new Error('An account with this email already exists. Switch to Sign In.');
+      throw new Error('An account with this email already exists. Switch to Sign in.');
     }
     throw new Error(err instanceof Error ? err.message : 'Account creation failed.');
+  }
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  const cleaned = email.trim();
+  if (!cleaned) {
+    throw new Error('Enter your email address first so we can send a reset link.');
+  }
+  try {
+    await sendPasswordResetEmail(auth, cleaned);
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/invalid-email') {
+      throw new Error('Please enter a valid email address.');
+    }
+    throw new Error(err instanceof Error ? err.message : 'Unable to send password reset email.');
   }
 }
 
@@ -190,9 +222,18 @@ export async function uploadAndGradePaper(params: {
   emailVerified?: boolean;
   existingPapers: GradedPaper[];
   previewMode?: boolean;
+  signal?: AbortSignal;
 }): Promise<GradedPaper> {
-  const { file, subject, contextNotes = '', userId, emailVerified, existingPapers, previewMode } =
-    params;
+  const {
+    file,
+    subject,
+    contextNotes = '',
+    userId,
+    emailVerified,
+    existingPapers,
+    previewMode,
+    signal,
+  } = params;
 
   const safeSubject = normalizeMathSubject(subject);
   const longitudinalMemory = buildLongitudinalMemory(existingPapers, safeSubject);
@@ -206,6 +247,7 @@ export async function uploadAndGradePaper(params: {
   const response = await fetch('/api/grade', {
     method: 'POST',
     body: formData,
+    signal,
   });
 
   const data = await response.json().catch(() => ({}));

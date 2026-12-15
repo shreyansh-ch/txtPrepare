@@ -7,6 +7,7 @@ import type {
   MistakeType,
   MistakeTypeStat,
   OverallFeedback,
+  PaperType,
   QuestionFeedback,
   ReadinessMetrics,
   SubjectFilter,
@@ -22,6 +23,80 @@ const MISTAKE_SEVERITY_WEIGHTS: Record<MistakeType, number> = {
   'Rounding / Units Error': 0.65,
 };
 
+export interface InferredPaperMeta {
+  subjectCode: 'K310' | 'K341';
+  subjectShort: 'E-Math' | 'A-Math';
+  paperType: PaperType;
+  difficultyMultiplier: number;
+  paperNumber: string | null;
+}
+
+export function inferPaperMetadata(paper: Pick<GradedPaper, 'title' | 'subject' | 'paperType' | 'difficultyMultiplier' | 'paperNumber'>): InferredPaperMeta {
+  const normalizedSubject = normalizeMathSubject(paper.subject);
+  const subjectCode: 'K310' | 'K341' = normalizedSubject === 'A Maths' ? 'K341' : 'K310';
+  const subjectShort: 'E-Math' | 'A-Math' = normalizedSubject === 'A Maths' ? 'A-Math' : 'E-Math';
+
+  const lowerTitle = (paper.title || '').toLowerCase();
+
+  let paperType: PaperType = paper.paperType ?? 'School exam';
+  if (!paper.paperType) {
+    if (lowerTitle.includes('prelim')) {
+      paperType = 'Prelim';
+    } else if (
+      lowerTitle.includes('specimen') ||
+      lowerTitle.includes('seab') ||
+      lowerTitle.includes('o-level') ||
+      lowerTitle.includes('sec 202')
+    ) {
+      paperType = 'Specimen';
+    } else if (
+      lowerTitle.includes('worksheet') ||
+      lowerTitle.includes('topical') ||
+      lowerTitle.includes('practice') ||
+      lowerTitle.includes('drill')
+    ) {
+      paperType = 'Worksheet';
+    } else {
+      paperType = 'School exam';
+    }
+  }
+
+  let difficultyMultiplier = paper.difficultyMultiplier;
+  if (typeof difficultyMultiplier !== 'number' || !Number.isFinite(difficultyMultiplier)) {
+    switch (paperType) {
+      case 'Prelim':
+        difficultyMultiplier = 1.2;
+        break;
+      case 'Specimen':
+        difficultyMultiplier = 1.1;
+        break;
+      case 'Worksheet':
+        difficultyMultiplier = 0.85;
+        break;
+      case 'School exam':
+      default:
+        difficultyMultiplier = 1.0;
+        break;
+    }
+  }
+
+  let paperNumber = paper.paperNumber ?? null;
+  if (!paperNumber) {
+    const match = paper.title?.match(/paper\s*(\d+)/i) || paper.title?.match(/\bP([12])\b/);
+    if (match) {
+      paperNumber = `Paper ${match[1]}`;
+    }
+  }
+
+  return {
+    subjectCode,
+    subjectShort,
+    paperType,
+    difficultyMultiplier,
+    paperNumber,
+  };
+}
+
 export function normalizeMathSubject(raw: unknown): MathSubject {
   const s = String(raw || '')
     .trim()
@@ -32,7 +107,8 @@ export function normalizeMathSubject(raw: unknown): MathSubject {
     s === 'a math' ||
     s === 'additional mathematics' ||
     s === 'amath' ||
-    s === 'amaths'
+    s === 'amaths' ||
+    s === 'k341'
   ) {
     return 'A Maths';
   }
@@ -51,7 +127,9 @@ export function isSupportedMathSubject(raw: unknown): boolean {
     s === 'e math' ||
     s === 'a math' ||
     s === 'elementary mathematics' ||
-    s === 'additional mathematics'
+    s === 'additional mathematics' ||
+    s === 'k310' ||
+    s === 'k341'
   );
 }
 
@@ -84,12 +162,12 @@ export function filterPapersBySubject(
 }
 
 export function getReadinessBandLabel(score: number | null): string {
-  if (score === null) return 'No Papers Logged';
-  if (score >= 82) return 'A1 Distinction Ready';
-  if (score >= 74) return 'A2 Strong Track';
+  if (score === null) return 'No papers yet';
+  if (score >= 82) return 'A1 Distinction track';
+  if (score >= 74) return 'A2 Strong track';
   if (score >= 65) return 'B3–B4 Consolidating';
   if (score >= 52) return 'C5–C6 Developing';
-  return 'Needs Intensive Focus';
+  return 'Needs focus';
 }
 
 export function calculateReadinessMetrics(
@@ -101,7 +179,9 @@ export function calculateReadinessMetrics(
   if (papers.length === 0) {
     return {
       readinessScore: null,
-      bandLabel: 'No Papers Logged',
+      bandLabel: 'No papers yet',
+      averageScore: null,
+      averageDifficulty: null,
       recentAccuracy: null,
       markTrendDelta: null,
       mistakeSeverityPenalty: 0,
@@ -120,21 +200,36 @@ export function calculateReadinessMetrics(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 
-  // 1. Exponentially recency-weighted recent accuracy (latest paper carries highest weight)
+  // Simple mean score & average difficulty across logged papers
+  let pctSum = 0;
+  let diffSum = 0;
+  let difficultyWeightedSum = 0;
+
+  // Exponentially recency-weighted recent accuracy (latest paper carries highest weight)
   const DECAY = 0.84;
-  let weightedSum = 0;
-  let totalWeight = 0;
+  let recencyWeightedSum = 0;
+  let recencyWeightTotal = 0;
 
   ordered.forEach((paper, idx) => {
-    const w = Math.pow(DECAY, idx);
     const pct = Math.min(100, Math.max(0, Number(paper.percentage) || 0));
-    weightedSum += pct * w;
-    totalWeight += w;
+    const meta = inferPaperMetadata(paper);
+    const diff = meta.difficultyMultiplier;
+
+    pctSum += pct;
+    diffSum += diff;
+    difficultyWeightedSum += Math.min(100, pct * diff);
+
+    const w = Math.pow(DECAY, idx);
+    recencyWeightedSum += pct * w;
+    recencyWeightTotal += w;
   });
 
-  const recentAccuracy = totalWeight > 0 ? weightedSum / totalWeight : 0;
+  const averageScore = Math.round((pctSum / ordered.length) * 10) / 10;
+  const averageDifficulty = Math.round((diffSum / ordered.length) * 100) / 100;
+  const difficultyAdjustedMean = difficultyWeightedSum / ordered.length;
+  const recentAccuracy = recencyWeightTotal > 0 ? recencyWeightedSum / recencyWeightTotal : 0;
 
-  // 2. Mark trend delta: compare latest half vs earlier half (requires >= 2 papers)
+  // Mark trend delta: compare latest half vs earlier half (requires >= 2 papers)
   let markTrendDelta: number | null = null;
   let trendAdjustment = 0;
   if (ordered.length >= 2) {
@@ -146,11 +241,10 @@ export function calculateReadinessMetrics(
     const earlierAvg =
       earlierSlice.reduce((sum, p) => sum + p.percentage, 0) / earlierSlice.length;
     markTrendDelta = Math.round((recentAvg - earlierAvg) * 10) / 10;
-    // Bounded trend boost/drag between -4.0 and +4.0 points
-    trendAdjustment = Math.max(-4, Math.min(4, markTrendDelta * 0.25));
+    trendAdjustment = Math.max(-2.5, Math.min(2.5, markTrendDelta * 0.12));
   }
 
-  // 3. Aggregate chapter mistakes & mistake types across papers
+  // Aggregate chapter mistakes & mistake types across papers
   const chapterMap = new Map<
     string,
     {
@@ -228,8 +322,7 @@ export function calculateReadinessMetrics(
     }
   }
 
-  // 4. Recurring mistake severity penalty:
-  // Chapters that appear across >= 2 papers (or heavy conceptual errors) drag readiness downward cleanly (0..8 pts)
+  // Recurring mistake severity penalty (0..5 pts)
   let severityAccumulator = 0;
   for (const item of chapterMap.values()) {
     const isRecurringAcrossPapers = item.paperIds.size >= 2;
@@ -243,17 +336,20 @@ export function calculateReadinessMetrics(
     }
     const weight = MISTAKE_SEVERITY_WEIGHTS[dominantType] || 1.0;
     if (isRecurringAcrossPapers) {
-      severityAccumulator += 1.4 * weight;
+      severityAccumulator += 0.65 * weight;
     } else if (dominantType === 'Conceptual Error' && item.mistakeCount >= 2) {
-      severityAccumulator += 0.9 * weight;
+      severityAccumulator += 0.45 * weight;
     }
   }
-  const mistakeSeverityPenalty = Math.min(8, Math.round(severityAccumulator * 10) / 10);
+  const mistakeSeverityPenalty = Math.min(5, Math.round(severityAccumulator * 10) / 10);
 
-  // 5. Volume confidence factor so 1 paper doesn't over-inflate readiness prematurely
-  const volumeConfidence = Math.min(1, 0.86 + 0.14 * (1 - Math.exp(-ordered.length / 2.8)));
+  // Volume confidence metric (reaches 97% at 5 papers)
+  const volumeConfidence = Math.min(1, 0.86 + 0.14 * (1 - Math.exp(-ordered.length / 3.2)));
 
-  const rawReadiness = (recentAccuracy + trendAdjustment - mistakeSeverityPenalty) * volumeConfidence;
+  // Readiness applies gentle confidence scaling so difficulty-weighted mastery stays transparent
+  const confidenceScale = 0.92 + 0.08 * volumeConfidence;
+  const rawReadiness =
+    (difficultyAdjustedMean + trendAdjustment - mistakeSeverityPenalty) * confidenceScale;
   const readinessScore = Math.max(0, Math.min(100, Math.round(rawReadiness * 10) / 10));
 
   const topChapters: ChapterMistakeStat[] = Array.from(chapterMap.values())
@@ -288,6 +384,8 @@ export function calculateReadinessMetrics(
   return {
     readinessScore,
     bandLabel: getReadinessBandLabel(readinessScore),
+    averageScore,
+    averageDifficulty,
     recentAccuracy: Math.round(recentAccuracy * 10) / 10,
     markTrendDelta,
     mistakeSeverityPenalty,
