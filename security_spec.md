@@ -1,24 +1,24 @@
-# txtPrepare Firestore Security Specification
+# txtPrepare Security Specification (E Maths & A Maths Platform)
 
 ## 1. Data Invariants
-1. Every document in `/marked_papers/{paperId}` belongs exclusively to a single verified Firebase Auth user (`userId == request.auth.uid`). No cross-user reads, lists, updates, or deletes are allowed.
-2. Every document in `/prescriptions/{userId}` has document ID strictly equal to `request.auth.uid` and `data.userId == request.auth.uid`.
-3. `userId` and `createdAt` on `/marked_papers/{paperId}` are immutable after creation.
-4. `createdAt` (on create) and `updatedAt` (on create/update) must strictly match `request.time`.
-5. All string fields enforce explicit `.size()` bounds; all arrays enforce explicit `.size()` caps (`weakChapters <= 25`, `questionBreakdown <= 60`, `priorityChapters <= 15`, `recurringHabits <= 15`) and first-element type validation when non-empty.
-6. All document IDs (`paperId`, `userId`) must satisfy `^[a-zA-Z0-9_\-]+$` and length `<= 128` on single-document operations (`get`, `create`, `update`, `delete`).
-7. Strict key whitelisting (`hasAll` + `hasOnly` on create; `affectedKeys().hasOnly(...)` on update) prevents shadow fields and privilege injection.
+1. Every document in `/users/{userId}`, `/marked_papers/{paperId}`, `/overall_feedback/{feedbackId}`, and legacy `/prescriptions/{userId}` belongs strictly to a single authenticated Firebase Auth user (`userId == request.auth.uid`).
+2. `MarkedPaper.subject` MUST strictly be either `'E Maths'` or `'A Maths'` — no other subjects are permitted.
+3. All write operations require an authenticated, verified account (`request.auth != null && request.auth.token.email_verified == true`).
+4. All document IDs must match `^[a-zA-Z0-9_\-]+$` (1..128 chars).
+5. `createdAt` is immutable after creation and must equal `request.time` on create; `updatedAt` must equal `request.time` on create/update.
+6. Every string has explicit `.size()` bounds and every array has strict `.size()` and index-0 structural checks to prevent resource exhaustion.
+7. `allow list` never delegates filtering to the client; it explicitly requires `resource.data.userId == request.auth.uid`.
 
-## 2. The Dirty Dozen Adversarial Payloads
-1. **Unauthenticated Read/List**: Anonymous request to `list /marked_papers` -> `PERMISSION_DENIED`.
-2. **Cross-User Read (IDOR)**: User B calling `get /marked_papers/{paperOwnedByA}` -> `PERMISSION_DENIED`.
-3. **Cross-User Query Scraping**: User B calling `list /marked_papers` without `where('userId', '==', uidB)` -> `PERMISSION_DENIED`.
-4. **Identity Spoofing on Create**: User A creating `/marked_papers/p1` with `userId: "user-b-uid"` -> `PERMISSION_DENIED`.
-5. **Unverified Email Write**: Authenticated user with `email_verified: false` creating `/marked_papers/p1` -> `PERMISSION_DENIED`.
-6. **Shadow Field Injection**: User A creating `/marked_papers/p1` with extra key `isAdmin: true` -> `PERMISSION_DENIED`.
-7. **ID Poisoning**: User A creating `/marked_papers/bad$id!with..spaces` or a 200-char ID -> `PERMISSION_DENIED`.
-8. **Backdated Timestamp Forgery**: User A creating `/marked_papers/p1` with client timestamp != `request.time` -> `PERMISSION_DENIED`.
-9. **Out-of-Bounds Difficulty / Score Poisoning**: User A creating `/marked_papers/p1` with `difficultyWeight: 99` or `percentage: 150` -> `PERMISSION_DENIED`.
-10. **Denial-of-Wallet String/Array Overflow**: User A creating `/marked_papers/p1` with `strictFeedback` > 4000 chars or `weakChapters.size() > 25` -> `PERMISSION_DENIED`.
-11. **Immutable Field Tampering on Update**: User A updating `/marked_papers/p1` to change `userId` or `createdAt` -> `PERMISSION_DENIED`.
-12. **Prescription Cross-User Overwrite**: User B writing to `/prescriptions/{uidA}` -> `PERMISSION_DENIED`.
+## 2. Dirty Dozen Payloads (Must Return PERMISSION_DENIED)
+1. **Identity Spoofing on Create**: `marked_papers/p1` with `userId: "victim_uid"` while signed in as `attacker_uid`.
+2. **Non-Math Subject Injection**: `marked_papers/p2` with `subject: "Pure Physics"` (must reject; only `'E Maths'` and `'A Maths'` allowed).
+3. **Shadow Field Injection**: `marked_papers/p3` including extra key `isAdmin: true`.
+4. **Backdated Timestamp Tampering**: `marked_papers/p4` with client-provided `createdAt` != `request.time`.
+5. **Cross-User Read**: `get /marked_papers/victim_paper` by non-owner `attacker_uid`.
+6. **Unfiltered List Query**: `list /marked_papers` without `where('userId', '==', request.auth.uid)`.
+7. **Unverified Account Write**: `create /marked_papers/p5` with `email_verified: false`.
+8. **ID Poisoning**: `create /marked_papers/<200-char-invalid-id>` or special characters.
+9. **Oversized Breakdown Array**: `questionBreakdown` with 61+ entries.
+10. **Marks Bounds Violation**: `maxMarks: 0` or `percentage: 140`.
+11. **Profile Immutable Field Mutation**: Updating `createdAt` or `userId` on `/users/{uid}`.
+12. **Cross-User Overall Feedback Write**: Writing `/overall_feedback/victim_uid_combined` as `attacker_uid`.

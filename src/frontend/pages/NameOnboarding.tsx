@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Loader2, Moon, Sun } from 'lucide-react';
-import { TxtPrepareLogo } from './TxtPrepareLogo';
+import { TxtPrepareLogo } from '../components/TxtPrepareLogo';
 
 interface NameOnboardingProps {
   initialName?: string;
@@ -81,7 +81,7 @@ export const NameOnboarding: React.FC<NameOnboardingProps> = ({
             What should we call you?
           </h1>
           <p className="text-sm text-[#4B6382] dark:text-slate-400 leading-relaxed mb-7">
-            Your name will greet you on your exam readiness dashboard every time you log in.
+            Your name will greet you on your E Maths &amp; A Maths readiness dashboard every time you log in.
             {email ? ` Signed in as ${email}.` : ''}
           </p>
 

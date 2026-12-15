@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import {
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-} from 'firebase/auth';
 import { ArrowLeft, Loader2, Moon, Sun } from 'lucide-react';
-import { auth, googleAuthProvider } from '../lib/firebase';
-import { TxtPrepareLogo } from './TxtPrepareLogo';
+import {
+  signInWithEmailAccount,
+  signInWithGoogleAccount,
+  signUpWithEmailAccount,
+} from '../../backend';
+import { TxtPrepareLogo } from '../components/TxtPrepareLogo';
 
 interface AuthGateProps {
   initialMode?: 'signin' | 'signup';
@@ -39,16 +37,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     setInfoMessage(null);
     setLoadingGoogle(true);
     try {
-      await signInWithPopup(auth, googleAuthProvider);
+      await signInWithGoogleAccount();
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/popup-closed-by-user') {
-        setError('Sign-in popup was closed before completing.');
-      } else if (code === 'auth/popup-blocked') {
-        setError('Browser blocked the sign-in popup. Please allow popups for this site and try again.');
-      } else {
-        setError(err instanceof Error ? err.message : 'Unable to sign in with Google.');
-      }
+      setError(err instanceof Error ? err.message : 'Unable to sign in with Google.');
     } finally {
       setLoadingGoogle(false);
     }
@@ -72,35 +63,17 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     setLoadingEmail(true);
     try {
       if (mode === 'signin') {
-        await signInWithEmailAndPassword(auth, trimmedEmail, password);
+        await signInWithEmailAccount(trimmedEmail, password);
       } else {
-        const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
-        try {
-          await sendEmailVerification(cred.user);
+        const result = await signUpWithEmailAccount(trimmedEmail, password);
+        if (result.verificationSent) {
           setInfoMessage(
             'Account created. Check your inbox to verify your email address before logging papers.'
           );
-        } catch {
-          // Account created; verification email may be throttled
         }
       }
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/operation-not-allowed') {
-        setError(
-          'Email/Password sign-in is not yet enabled in this Firebase project. Use "Continue with Google" above, or enable Email/Password under Authentication > Sign-in method in the Firebase Console.'
-        );
-      } else if (
-        code === 'auth/invalid-credential' ||
-        code === 'auth/wrong-password' ||
-        code === 'auth/user-not-found'
-      ) {
-        setError('Invalid email or password. Please verify your credentials.');
-      } else if (code === 'auth/email-already-in-use') {
-        setError('An account with this email already exists. Switch to Sign In.');
-      } else {
-        setError(err instanceof Error ? err.message : 'Authentication failed.');
-      }
+      setError(err instanceof Error ? err.message : 'Authentication failed.');
     } finally {
       setLoadingEmail(false);
     }
@@ -143,8 +116,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           </h1>
           <p className="text-sm text-[#4B6382] dark:text-slate-400 leading-relaxed mb-7">
             {mode === 'signup'
-              ? 'Start tracking your Singapore O-Level and 2027 SEC (G3) readiness with uncompromising SEAB-standard PDF grading.'
-              : 'Welcome back. Sign in to view your readiness score, tactical directives, and marked scripts.'}
+              ? 'Upload completed E Maths and A Maths PDFs for handwriting OCR grading, mistake diagnostics, and longitudinal progress tracking.'
+              : 'Welcome back. Sign in to view your E Maths & A Maths readiness score, overall feedback, and logged papers.'}
           </p>
 
           <button

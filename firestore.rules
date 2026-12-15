@@ -28,14 +28,50 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isValidSubject(subject) {
-      return subject in ['E-Math', 'A-Math', 'Pure Physics', 'Pure Chemistry', 'Pure Biology'];
+    function isValidMathSubject(subject) {
+      return subject in ['E Maths', 'A Maths'];
     }
 
-    function isValidStringList(arr, maxLen) {
+    function isValidSubjectFilter(filter) {
+      return filter in ['Combined', 'E Maths', 'A Maths'];
+    }
+
+    function isOwnedFeedbackDocId(feedbackId) {
+      return feedbackId == request.auth.uid + '_combined'
+        || feedbackId == request.auth.uid + '_emaths'
+        || feedbackId == request.auth.uid + '_amaths';
+    }
+
+    function isValidMistakeType(mistakeType) {
+      return mistakeType in [
+        'None',
+        'Conceptual Error',
+        'Algebraic Slip',
+        'Careless Calculation',
+        'Misread Question',
+        'Incomplete Working',
+        'Rounding / Units Error'
+      ];
+    }
+
+    function isValidStringList(arr, maxLen, maxStrLen) {
       return arr is list
         && arr.size() <= maxLen
-        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 200));
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxStrLen));
+    }
+
+    function isValidMistakeSummaryList(arr) {
+      return arr is list
+        && arr.size() <= 25
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasAll(['chapter', 'mistakeType', 'count', 'explanation'])
+          && arr[0].keys().hasOnly(['chapter', 'mistakeType', 'count', 'explanation'])
+          && arr[0].chapter is string && arr[0].chapter.size() <= 120
+          && isValidMistakeType(arr[0].mistakeType)
+          && arr[0].count is number && arr[0].count >= 1 && arr[0].count <= 100
+          && arr[0].explanation is string && arr[0].explanation.size() <= 500
+        ));
     }
 
     function isValidBreakdownList(arr) {
@@ -43,14 +79,38 @@ service cloud.firestore {
         && arr.size() <= 60
         && (arr.size() == 0 || (
           arr[0] is map
-          && arr[0].keys().hasAll(['qNumber', 'topic', 'marksAwarded', 'maxMarks', 'isCorrect', 'diagnosis'])
-          && arr[0].keys().hasOnly(['qNumber', 'topic', 'marksAwarded', 'maxMarks', 'isCorrect', 'diagnosis'])
+          && arr[0].keys().hasAll([
+            'qNumber', 'topic', 'marksAwarded', 'maxMarks', 'isCorrect',
+            'mistakeType', 'handwritingObservation', 'whyItHappened', 'targetedCorrection'
+          ])
+          && arr[0].keys().hasOnly([
+            'qNumber', 'topic', 'marksAwarded', 'maxMarks', 'isCorrect',
+            'mistakeType', 'handwritingObservation', 'whyItHappened', 'targetedCorrection'
+          ])
           && arr[0].qNumber is string && arr[0].qNumber.size() <= 40
           && arr[0].topic is string && arr[0].topic.size() <= 160
           && arr[0].marksAwarded is number && arr[0].marksAwarded >= 0
           && arr[0].maxMarks is number && arr[0].maxMarks > 0
           && arr[0].isCorrect is bool
-          && arr[0].diagnosis is string && arr[0].diagnosis.size() <= 1000
+          && isValidMistakeType(arr[0].mistakeType)
+          && arr[0].handwritingObservation is string && arr[0].handwritingObservation.size() <= 600
+          && arr[0].whyItHappened is string && arr[0].whyItHappened.size() <= 1000
+          && arr[0].targetedCorrection is string && arr[0].targetedCorrection.size() <= 1000
+        ));
+    }
+
+    function isValidTopWeakChaptersList(arr) {
+      return arr is list
+        && arr.size() <= 10
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasAll(['chapter', 'subject', 'mistakeCount', 'primaryMistakeType', 'actionableAdvice'])
+          && arr[0].keys().hasOnly(['chapter', 'subject', 'mistakeCount', 'primaryMistakeType', 'actionableAdvice'])
+          && arr[0].chapter is string && arr[0].chapter.size() <= 120
+          && isValidMathSubject(arr[0].subject)
+          && arr[0].mistakeCount is number && arr[0].mistakeCount >= 0 && arr[0].mistakeCount <= 500
+          && arr[0].primaryMistakeType is string && arr[0].primaryMistakeType.size() <= 80
+          && arr[0].actionableAdvice is string && arr[0].actionableAdvice.size() <= 600
         ));
     }
 
@@ -66,56 +126,63 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Pillar 2: Standalone Validation Blueprint for MarkedPaper
+    // Pillar 2: Standalone Validation Blueprint for MarkedPaper (E Maths / A Maths only)
     function isValidMarkedPaper(data) {
       return data.keys().hasAll([
-          'userId', 'title', 'subject', 'paperType', 'difficultyWeight',
-          'questionsCorrect', 'questionsWrong', 'marksAwarded', 'maxMarks',
-          'percentage', 'weakChapters', 'strictFeedback', 'questionBreakdown',
-          'contextNotes', 'createdAt'
+          'userId', 'title', 'subject', 'fileName',
+          'totalQuestionsAttempted', 'questionsCorrect', 'questionsWrong',
+          'marksAwarded', 'maxMarks', 'percentage',
+          'weakChapters', 'mistakeSummary', 'longitudinalTrendNote',
+          'overallPaperFeedback', 'questionBreakdown', 'contextNotes', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'title', 'subject', 'paperType', 'difficultyWeight',
-          'questionsCorrect', 'questionsWrong', 'marksAwarded', 'maxMarks',
-          'percentage', 'weakChapters', 'strictFeedback', 'questionBreakdown',
-          'contextNotes', 'createdAt'
+          'userId', 'title', 'subject', 'fileName',
+          'totalQuestionsAttempted', 'questionsCorrect', 'questionsWrong',
+          'marksAwarded', 'maxMarks', 'percentage',
+          'weakChapters', 'mistakeSummary', 'longitudinalTrendNote',
+          'overallPaperFeedback', 'questionBreakdown', 'contextNotes', 'createdAt'
         ])
         && isValidId(data.userId)
         && data.userId == request.auth.uid
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
-        && isValidSubject(data.subject)
-        && data.paperType is string && data.paperType.size() >= 1 && data.paperType.size() <= 80
-        && data.difficultyWeight is number && data.difficultyWeight >= 0.5 && data.difficultyWeight <= 1.5
+        && isValidMathSubject(data.subject)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && data.totalQuestionsAttempted is number && data.totalQuestionsAttempted >= 0 && data.totalQuestionsAttempted <= 200
         && data.questionsCorrect is number && data.questionsCorrect >= 0 && data.questionsCorrect <= 200
         && data.questionsWrong is number && data.questionsWrong >= 0 && data.questionsWrong <= 200
         && data.marksAwarded is number && data.marksAwarded >= 0 && data.marksAwarded <= 500
         && data.maxMarks is number && data.maxMarks > 0 && data.maxMarks <= 500
         && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
-        && isValidStringList(data.weakChapters, 25)
-        && data.strictFeedback is string && data.strictFeedback.size() <= 4000
+        && isValidStringList(data.weakChapters, 25, 160)
+        && isValidMistakeSummaryList(data.mistakeSummary)
+        && data.longitudinalTrendNote is string && data.longitudinalTrendNote.size() <= 1200
+        && data.overallPaperFeedback is string && data.overallPaperFeedback.size() <= 4000
         && isValidBreakdownList(data.questionBreakdown)
         && data.contextNotes is string && data.contextNotes.size() <= 1000
         && data.createdAt is timestamp;
     }
 
-    // Pillar 2: Standalone Validation Blueprint for TacticalPrescription
-    function isValidPrescription(data, targetUserId) {
+    // Pillar 2: Standalone Validation Blueprint for OverallFeedback
+    function isValidOverallFeedback(data) {
       return data.keys().hasAll([
-          'userId', 'paperCountSignature', 'headline',
-          'nextPaperStrategy', 'priorityChapters', 'recurringHabits', 'updatedAt'
+          'userId', 'filter', 'paperCountSignature', 'headline',
+          'allAroundSummary', 'topWeakChapters', 'longitudinalTrends',
+          'studyPlan', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'userId', 'paperCountSignature', 'headline',
-          'nextPaperStrategy', 'priorityChapters', 'recurringHabits', 'updatedAt'
+          'userId', 'filter', 'paperCountSignature', 'headline',
+          'allAroundSummary', 'topWeakChapters', 'longitudinalTrends',
+          'studyPlan', 'updatedAt'
         ])
         && isValidId(data.userId)
         && data.userId == request.auth.uid
-        && data.userId == targetUserId
+        && isValidSubjectFilter(data.filter)
         && data.paperCountSignature is string && data.paperCountSignature.size() <= 200
         && data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 240
-        && data.nextPaperStrategy is string && data.nextPaperStrategy.size() >= 1 && data.nextPaperStrategy.size() <= 1200
-        && isValidStringList(data.priorityChapters, 15)
-        && isValidStringList(data.recurringHabits, 15)
+        && data.allAroundSummary is string && data.allAroundSummary.size() >= 1 && data.allAroundSummary.size() <= 2000
+        && isValidTopWeakChaptersList(data.topWeakChapters)
+        && isValidStringList(data.longitudinalTrends, 10, 400)
+        && isValidStringList(data.studyPlan, 10, 400)
         && data.updatedAt is timestamp;
     }
 
@@ -179,6 +246,40 @@ service cloud.firestore {
         && existing().userId == request.auth.uid;
     }
 
+    match /overall_feedback/{feedbackId} {
+      allow get: if isSignedIn()
+        && isValidId(feedbackId)
+        && isOwnedFeedbackDocId(feedbackId);
+
+      allow list: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(feedbackId)
+        && isOwnedFeedbackDocId(feedbackId)
+        && isValidOverallFeedback(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(feedbackId)
+        && isOwnedFeedbackDocId(feedbackId)
+        && isValidOverallFeedback(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'filter', 'paperCountSignature', 'headline', 'allAroundSummary',
+            'topWeakChapters', 'longitudinalTrends', 'studyPlan', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(feedbackId)
+        && isOwnedFeedbackDocId(feedbackId);
+    }
+
+    // Retain strict owner-only read/delete guard on legacy prescriptions collection
     match /prescriptions/{userId} {
       allow get: if isSignedIn()
         && isValidId(userId)
@@ -187,25 +288,7 @@ service cloud.firestore {
       allow list: if isSignedIn()
         && resource.data.userId == request.auth.uid;
 
-      allow create: if isVerifiedUser()
-        && isValidId(userId)
-        && userId == request.auth.uid
-        && isValidPrescription(incoming(), userId)
-        && incoming().updatedAt == request.time;
-
-      allow update: if isVerifiedUser()
-        && isValidId(userId)
-        && userId == request.auth.uid
-        && isValidPrescription(incoming(), userId)
-        && existing().userId == request.auth.uid
-        && incoming().userId == existing().userId
-        && incoming().updatedAt == request.time
-        && (
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'paperCountSignature', 'headline', 'nextPaperStrategy',
-            'priorityChapters', 'recurringHabits', 'updatedAt'
-          ])
-        );
+      allow create, update: if false;
 
       allow delete: if isVerifiedUser()
         && isValidId(userId)

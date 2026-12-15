@@ -33,7 +33,6 @@ export const TxtPrepareLogo: React.FC<TxtPrepareLogoProps> = ({
         className={`${iconDimensions} shrink-0`}
         aria-hidden="true"
       >
-        {/* Solid Collegiate Navy badge with crisp yellow accent corner */}
         <rect
           x="1"
           y="1"
@@ -59,7 +58,6 @@ export const TxtPrepareLogo: React.FC<TxtPrepareLogoProps> = ({
           }
           strokeWidth="1.25"
         />
-        {/* Playful yellow ruled notebook highlight line */}
         <rect
           x="7"
           y="26.5"
@@ -68,14 +66,12 @@ export const TxtPrepareLogo: React.FC<TxtPrepareLogoProps> = ({
           rx="1.1"
           className={inverted ? 'fill-[#0B1F3A]/25' : 'fill-[#FACC15]/55'}
         />
-        {/* Crisp geometric T monogram */}
         <path
           d="M8.5 10.5H22.5M15.5 10.5V23"
           className={inverted ? 'stroke-[#0B1F3A]' : 'stroke-white'}
           strokeWidth="2.8"
           strokeLinecap="round"
         />
-        {/* Vibrant sunlit yellow examiner checkmark */}
         <path
           d="M21.2 21.6L24.2 24.6L29.2 17.8"
           className={inverted ? 'stroke-[#0B1F3A]' : 'stroke-[#FACC15]'}

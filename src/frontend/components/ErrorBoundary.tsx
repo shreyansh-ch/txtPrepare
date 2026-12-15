@@ -38,12 +38,12 @@ export class ErrorBoundary extends React.Component<
       }
 
       return (
-        <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex items-center justify-center p-6">
-          <div className="max-w-md w-full border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-8">
-            <h1 className="text-lg font-semibold tracking-tight mb-2">
+        <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#060D1A] text-[#0B1F3A] dark:text-slate-100 flex items-center justify-center p-6">
+          <div className="max-w-md w-full border border-[#DCE3EE] dark:border-[#1B2C4A] bg-white dark:bg-[#0B1628] p-8">
+            <h1 className="text-lg font-bold tracking-tight mb-2 text-[#0B1F3A] dark:text-white">
               Something interrupted your session
             </h1>
-            <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed mb-6">
+            <p className="text-sm text-[#4B6382] dark:text-slate-400 leading-relaxed mb-6">
               {displayMessage}
             </p>
             <button
@@ -52,7 +52,7 @@ export class ErrorBoundary extends React.Component<
                 this.setState({ hasError: false, message: '' });
                 window.location.reload();
               }}
-              className="px-4 py-2 text-sm font-medium bg-zinc-900 text-zinc-50 dark:bg-zinc-100 dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors cursor-pointer"
+              className="px-4 py-2 text-sm font-semibold bg-[#0B1F3A] text-[#FACC15] dark:bg-[#FACC15] dark:text-[#0B1F3A] hover:bg-[#132B4D] dark:hover:bg-[#FDE047] transition-colors cursor-pointer"
             >
               Reload Workspace
             </button>

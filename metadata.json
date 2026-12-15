@@ -1,6 +1,6 @@
 {
   "name": "txtPrepare",
-  "description": "Singapore O-Level and 2027 SEC G3 Exam Readiness & Strict-Grading Platform powered by Gemini 4.",
+  "description": "Focused AI exam paper grader and longitudinal analytics platform exclusively for E Maths (Elementary Mathematics) and A Maths (Additional Mathematics).",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
