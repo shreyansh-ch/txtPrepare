@@ -1,94 +1,79 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Check, Upload, X } from 'lucide-react';
+import { Check, FileText, Minus, Plus, X } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { PWAInstallButton } from '../components/PWAInstallButton';
-import { TxtPrepareLogo } from '../components/TxtPrepareLogo';
+import { TxtMathsMark, TxtPrepareLogo } from '../components/TxtPrepareLogo';
 
 interface LandingPageProps {
   onGetStarted: (mode: 'signup' | 'signin') => void;
 }
 
 type PreviewTab = 'dashboard' | 'marking' | 'syllabus';
-type SyllabusFilter = 'all' | 'K310' | 'K341';
-type LegalModal = 'privacy' | 'terms' | null;
+type LegalModal = 'privacy' | 'terms' | 'contact' | null;
 
 const EASE_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 const PREVIEW_TABS: ReadonlyArray<{ id: PreviewTab; label: string }> = [
   { id: 'dashboard', label: 'Dashboard' },
-  { id: 'marking', label: 'Marking breakdown' },
+  { id: 'marking', label: 'Marking' },
   { id: 'syllabus', label: 'Syllabus' },
 ];
 
-const DASHBOARD_FOCUS_CHAPTERS = [
-  { code: 'K341', title: 'Trigonometric Functions, Identities and Equations' },
-  { code: 'K341', title: 'Differentiation and Integration' },
-  { code: 'K310', title: 'Vectors in Two Dimensions' },
+const SLIPS_ITEMS = [
+  {
+    badge: '-1 mark',
+    tone: 'red' as const,
+    title: 'Answer not given to 3 significant figures',
+    detail: 'x = 2.1 should be x = 2.08.',
+  },
+  {
+    badge: '-1 mark',
+    tone: 'red' as const,
+    title: 'Missing + c after integrating',
+    detail: 'Indefinite integrals always need the constant.',
+  },
+  {
+    badge: 'Method lost',
+    tone: 'coral' as const,
+    title: 'Working on both sides of a "show that"',
+    detail: 'Start from one side and reach the other.',
+  },
+  {
+    badge: 'Method lost',
+    tone: 'coral' as const,
+    title: 'Nature of a stationary point not shown',
+    detail: 'Use the second derivative or a sign test.',
+  },
+  {
+    badge: 'Presentation',
+    tone: 'taupe' as const,
+    title: 'Angle given without the degree sign',
+    detail: 'Bearings and angles need units.',
+  },
+  {
+    badge: 'Presentation',
+    tone: 'taupe' as const,
+    title: 'Rounding too early',
+    detail: 'Keep 4 or more figures until the last line.',
+  },
 ] as const;
 
-const MARKING_ROWS = [
+const FAQ_ITEMS = [
   {
-    label: 'Q1 · Quadratic Functions',
-    reason: 'Discriminant condition stated and solved correctly.',
-    score: '5 / 5',
-    tone: 'full' as const,
+    q: 'Can it read my handwriting?',
+    a: 'Yes. Scans of handwritten scripts and iPad exports both work. Write the way you would in the exam.',
   },
   {
-    label: 'Q4(b) · Trigonometric Identities',
-    reason: 'Worked on both sides at once. A "show that" proof must start from one side.',
-    score: '0 / 4',
-    tone: 'zero' as const,
+    q: 'Which papers can I upload?',
+    a: 'Any Secondary 3 or Secondary 4 E Maths (K310) or A Maths (K341) worksheet, WA, topical practice, prelim, or specimen paper — as PDFs or photos of each page.',
   },
   {
-    label: 'Q7(a) · Differentiation',
-    reason: 'Stationary point found. Its nature was not determined.',
-    score: '2 / 5',
-    tone: 'partial' as const,
+    q: 'How is readiness worked out?',
+    a: 'Your full marked papers combine into a readiness percentage and a ranked list of weak chapters based on where you lost the most marks.',
   },
   {
-    label: 'Q8 · Coordinate Geometry',
-    reason: 'Gradient, midpoint and equation all correct.',
-    score: '6 / 6',
-    tone: 'full' as const,
-  },
-] as const;
-
-const SYLLABUS_PREVIEW_CHAPTERS: ReadonlyArray<{
-  code: 'K310' | 'K341';
-  name: string;
-  focus: boolean;
-}> = [
-  { code: 'K341', name: 'Quadratic Functions', focus: false },
-  { code: 'K341', name: 'Polynomials and Partial Fractions', focus: true },
-  { code: 'K341', name: 'Trigonometric Functions, Identities and Equations', focus: true },
-  { code: 'K341', name: 'Coordinate Geometry in Two Dimensions', focus: false },
-  { code: 'K310', name: 'Numbers and Their Operations', focus: false },
-  { code: 'K310', name: 'Vectors in Two Dimensions', focus: true },
-  { code: 'K310', name: 'Properties of Circles', focus: false },
-  { code: 'K310', name: 'Probability and Data Analysis', focus: false },
-];
-
-const HOW_IT_WORKS_STEPS = [
-  {
-    number: '1.',
-    title: 'Upload your paper',
-    description: 'A scan of your handwritten working or an iPad export. One PDF per paper.',
-    iconBg: 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]',
-    Icon: Upload,
-  },
-  {
-    number: '2.',
-    title: 'Get strict marking',
-    description: 'Method and accuracy marks awarded the SEAB way, with a reason for every mark lost.',
-    iconBg: 'bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)]',
-    Icon: Check,
-  },
-  {
-    number: '3.',
-    title: 'See what to practise next',
-    description: 'Your papers combine into one readiness score and a short list of chapters to work on.',
-    iconBg: 'bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)]',
-    Icon: ArrowRight,
+    q: 'Is txtMaths part of SEAB?',
+    a: 'No. txtMaths is built independently in Singapore for Sec 4 students preparing for the 2027 SEC, and is not affiliated with or endorsed by SEAB.',
   },
 ] as const;
 
@@ -104,8 +89,8 @@ function useAnimatedReadiness(active: boolean, target = 84.1): string {
     }
 
     let rafId = 0;
-    const durationMs = 760;
-    const startDelayMs = 140;
+    const durationMs = 700;
+    const startDelayMs = 120;
     let startTime: number | null = null;
     setValue(0);
 
@@ -117,7 +102,6 @@ function useAnimatedReadiness(active: boolean, target = 84.1): string {
         return;
       }
       const progress = Math.min((elapsed - startDelayMs) / durationMs, 1);
-      // Smooth cubic-out settling curve matching [0.16, 1, 0.3, 1]
       const eased = 1 - Math.pow(1 - progress, 3);
       setValue(target * eased);
       if (progress < 1) {
@@ -136,558 +120,824 @@ function useAnimatedReadiness(active: boolean, target = 84.1): string {
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
   const [previewTab, setPreviewTab] = useState<PreviewTab>('dashboard');
-  const [syllabusFilter, setSyllabusFilter] = useState<SyllabusFilter>('K341');
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [legalModal, setLegalModal] = useState<LegalModal>(null);
 
   const readinessDisplay = useAnimatedReadiness(previewTab === 'dashboard', 84.1);
-
-  const visibleSyllabusChapters =
-    syllabusFilter === 'all'
-      ? SYLLABUS_PREVIEW_CHAPTERS.slice(0, 6)
-      : SYLLABUS_PREVIEW_CHAPTERS.filter((chapter) => chapter.code === syllabusFilter);
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-fg)] flex flex-col">
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 w-full bg-[var(--color-bg)]/90 backdrop-blur-md border-b border-[var(--color-line)]/50 pt-[env(safe-area-inset-top)]">
-          <div className="max-w-[1120px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-20 w-full bg-[var(--color-bg)]/95 backdrop-blur-md border-b border-[var(--color-line)]/50 pt-[env(safe-area-inset-top)]">
+          <div className="max-w-[1040px] mx-auto px-5 sm:px-6 h-16 flex items-center justify-between gap-4">
             <a
               href="#top"
-              aria-label="txtPrepare Home"
-              className="rounded-[6px] transition-opacity duration-150 hover:opacity-85"
+              aria-label="txtMaths Home"
+              className="rounded-[8px] transition-opacity duration-150 hover:opacity-85 whitespace-nowrap shrink-0"
             >
               <TxtPrepareLogo size="sm" />
             </a>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-5 shrink-0">
+              <a
+                href="#questions"
+                className="hidden sm:inline-flex items-center text-[14px] font-medium text-[var(--color-muted)] hover:text-[var(--color-fg)] transition-colors whitespace-nowrap"
+              >
+                Questions
+              </a>
               <PWAInstallButton variant="header" />
-              <motion.button
+              <button
                 type="button"
-                whileTap={{ scale: 0.97 }}
                 onClick={() => onGetStarted('signin')}
-                className="inline-flex items-center justify-center h-9 sm:h-9 min-h-[44px] sm:min-h-0 px-3.5 rounded-full text-[13px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center h-[44px] sm:h-9 px-3 rounded-[8px] text-[14px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Sign in
-              </motion.button>
+              </button>
             </div>
           </div>
         </header>
 
         <main id="top" className="flex-1">
-          {/* Hero Section */}
-          <section className="max-w-[1120px] mx-auto px-5 sm:px-8 pt-16 sm:pt-24 pb-14 sm:pb-[72px] flex flex-col items-center text-center gap-6">
-            <motion.h1
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.46, ease: EASE_OUT }}
-              className="text-[48px] sm:text-[72px] font-semibold leading-[1.02] tracking-[-0.04em] max-w-[900px] text-[var(--color-fg)]"
+          {/* 1. Hero Section */}
+          <section className="max-w-[1040px] mx-auto px-5 sm:px-6 pt-10 sm:pt-16 pb-16 sm:pb-24">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+              {/* Left Copy */}
+              <div className="lg:col-span-6 space-y-6">
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.36, ease: EASE_OUT }}
+                  className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--color-muted)]"
+                >
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-fg)] text-[12px] font-medium">
+                    K310
+                  </span>
+                  <span>E Maths</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-fg)] text-[12px] font-medium">
+                    K341
+                  </span>
+                  <span>A Maths</span>
+                  <span aria-hidden="true">·</span>
+                  <span>2027 SEC</span>
+                </motion.div>
+
+                <motion.h1
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.42, delay: 0.05, ease: EASE_OUT }}
+                  className="text-[38px] sm:text-[52px] font-semibold leading-[1.08] tracking-[-0.03em] text-[var(--color-fg)]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Stop marking your own worksheets.
+                </motion.h1>
+
+                <motion.p
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, delay: 0.1, ease: EASE_OUT }}
+                  className="text-[15px] sm:text-[16px] leading-[1.65] text-[var(--color-muted)] max-w-[490px]"
+                >
+                  Checking every line against the answer key can take as long as doing the paper.
+                  Then you still have to guess what to revise. txtMaths marks it for you and tells
+                  you what to study next.
+                </motion.p>
+
+                <motion.ul
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, delay: 0.15, ease: EASE_OUT }}
+                  className="space-y-3 text-[14px] leading-[1.55] text-[var(--color-muted)] max-w-[480px]"
+                >
+                  <li className="flex items-start gap-2.5">
+                    <X
+                      className="w-4 h-4 text-[var(--color-red)] shrink-0 mt-1"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong className="font-semibold text-[var(--color-fg)]">
+                        No more marking by hand.
+                      </strong>{' '}
+                      Upload a scan and every line is marked to the SEC standard, with a reason for
+                      each lost mark.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check
+                      className="w-4 h-4 text-[var(--color-well-ink)] shrink-0 mt-1"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong className="font-semibold text-[var(--color-fg)]">
+                        No more guessing what&apos;s next.
+                      </strong>{' '}
+                      Your papers add up to a short list of the chapters to practise first.
+                    </span>
+                  </li>
+                </motion.ul>
+
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, delay: 0.2, ease: EASE_OUT }}
+                  className="space-y-3 pt-1"
+                >
+                  <div className="flex flex-wrap items-center gap-5">
+                    <button
+                      type="button"
+                      onClick={() => onGetStarted('signup')}
+                      className="inline-flex items-center justify-center h-[46px] px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+                    >
+                      Create free account
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onGetStarted('signin')}
+                      className="inline-flex items-center h-[44px] text-[14px] font-medium text-[var(--color-fg)] underline underline-offset-[4px] decoration-[var(--color-line)] hover:decoration-[var(--color-fg)] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      I already have one
+                    </button>
+                  </div>
+
+                  <p className="text-[12.5px] text-[var(--color-muted)]">
+                    Handwritten scans and iPad exports both work.
+                  </p>
+                </motion.div>
+              </div>
+
+              {/* Right Overlapping Marked Paper Cards */}
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.14, ease: EASE_OUT }}
+                className="lg:col-span-6 relative pt-2 pb-4 sm:px-4"
+                aria-hidden="true"
+              >
+                {/* Upper Back Card */}
+                <div className="ml-auto w-full max-w-[390px] rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 pb-6 tm-shadow-float sm:rotate-[1.5deg] space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[12px] text-[var(--color-muted)]">
+                      ACS(I) Prelim 2025 · A Maths Paper 2
+                    </span>
+                    <span className="text-[14px] font-semibold text-[var(--color-red-ink)] tabular-nums shrink-0">
+                      0/4
+                    </span>
+                  </div>
+                  <p className="text-[14px] font-semibold text-[var(--color-fg)]">
+                    Q4(b) Show that (sin x + cos x)² = 1 + sin 2x.
+                  </p>
+                  <div className="pl-3 border-l border-[var(--color-line)] space-y-1 text-[12.5px] text-[var(--color-muted)] tabular-nums">
+                    <p>(sin x + cos x)² = 1 + sin 2x</p>
+                    <p>sin²x + 2 sin x cos x + cos²x = 1 + 2 sin x cos x</p>
+                    <p>1 + 2 sin x cos x = 1 + 2 sin x cos x</p>
+                  </div>
+                  <div className="rounded-[8px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] px-3 py-2 text-[12px] flex items-start gap-2 leading-snug">
+                    <X className="w-3.5 h-3.5 shrink-0 mt-0.5" strokeWidth={2.2} />
+                    <span>
+                      You worked on both sides at once. Start from the left side and end at the
+                      right.
+                    </span>
+                  </div>
+                </div>
+
+                {/* Lower Front Card */}
+                <div className="relative z-10 -mt-2 sm:-mt-3 mr-auto w-full max-w-[360px] rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 tm-shadow-float sm:-rotate-[1.5deg] space-y-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[15px] font-semibold text-[var(--color-fg)]">
+                        WA3 Revision, A Maths
+                      </p>
+                      <p className="text-[12px] text-[var(--color-muted)] mt-0.5">
+                        Marked 16 Dec, 16 questions
+                      </p>
+                    </div>
+                    <span className="text-[24px] font-semibold tracking-[-0.02em] text-[var(--color-fg)] tabular-nums shrink-0 leading-none">
+                      37 / 42
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="px-2.5 py-1 rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] text-[11.5px] font-medium">
+                      Logarithms strong
+                    </span>
+                    <span className="px-2.5 py-1 rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] text-[11.5px] font-medium">
+                      Binomial: 2 slips
+                    </span>
+                    <span className="px-2.5 py-1 rounded-[8px] bg-[var(--color-taupe-soft)] text-[var(--color-taupe-ink)] text-[11.5px] font-medium">
+                      Worksheet
+                    </span>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-[var(--color-line)] text-[12px] text-[var(--color-muted)]">
+                    Weak chapter:{' '}
+                    <span className="font-semibold text-[var(--color-fg)]">
+                      Binomial expansions
+                    </span>
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+          </section>
+
+          {/* 2. Two Problems Section */}
+          <section className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20 sm:pb-24">
+            <motion.h2
+              initial={{ opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.38, ease: EASE_OUT }}
+              className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)] max-w-[540px]"
               style={{ textWrap: 'balance' }}
             >
-              Know where you stand{' '}
-              <span className="tp-highlight tp-highlight-animated">before exam day.</span>
-            </motion.h1>
+              Two things that make revision harder than it needs to be
+            </motion.h2>
 
-            <motion.p
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.44, delay: 0.09, ease: EASE_OUT }}
-              className="text-[17px] sm:text-[20px] leading-[1.45] tracking-[-0.01em] text-[var(--color-muted)] max-w-[620px]"
-            >
-              Upload an E-Math or A-Math paper you&apos;ve finished. We mark it question by question to the SEAB standard, then show you what to practise next.
-            </motion.p>
-
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.42, delay: 0.16, ease: EASE_OUT }}
-              className="flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6 mt-2 w-full sm:w-auto"
-            >
-              <motion.button
-                type="button"
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ duration: 0.15, ease: EASE_OUT }}
-                onClick={() => onGetStarted('signup')}
-                className="inline-flex items-center justify-center h-[44px] px-5 rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] text-[15px] font-medium hover:opacity-90 transition-opacity duration-150 whitespace-nowrap cursor-pointer w-full sm:w-auto max-w-[260px]"
-              >
-                Create free account
-              </motion.button>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.98 }}
-                onClick={() => onGetStarted('signin')}
-                className="inline-flex items-center justify-center h-[44px] sm:h-auto px-2 text-[15px] font-medium text-[var(--color-accent-ink)] hover:underline underline-offset-[3px] cursor-pointer"
-              >
-                Sign in
-              </motion.button>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.23, ease: EASE_OUT }}
-              className="flex flex-wrap items-center justify-center gap-4 mt-1 text-[13px] text-[var(--color-muted)]"
-            >
-              <span className="inline-flex items-center gap-2">
-                <span className="inline-flex items-center h-6 px-2 rounded-[6px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] font-mono text-[13px]">
-                  K310
-                </span>
-                <span>E-Math</span>
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <span className="inline-flex items-center h-6 px-2 rounded-[6px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] font-mono text-[13px]">
-                  K341
-                </span>
-                <span>A-Math</span>
-              </span>
-            </motion.div>
-          </section>
-
-          {/* Interactive Product Preview Window */}
-          <motion.section
-            aria-label="Product preview"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.54, delay: 0.22, ease: EASE_OUT }}
-            className="max-w-[1120px] mx-auto px-5 sm:px-8 pb-20 sm:pb-28"
-          >
-            <div className="rounded-[16px] bg-[var(--color-surface)] tp-shadow-soft overflow-hidden">
-              <div className="flex items-center gap-4 px-4 py-3 bg-[var(--color-bg)]">
-                <div className="hidden sm:flex items-center gap-1.5 shrink-0" aria-hidden="true">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--color-danger)]" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--color-warning)]" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--color-accent)]" />
-                </div>
-
-                <div
-                  role="tablist"
-                  aria-label="Preview"
-                  className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0"
-                >
-                  {PREVIEW_TABS.map((tab) => {
-                    const active = previewTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setPreviewTab(tab.id)}
-                        className={`relative inline-flex items-center h-[44px] sm:h-9 px-3.5 rounded-full text-[13px] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                          active
-                            ? 'text-[var(--color-accent-ink)] font-medium border border-transparent'
-                            : 'bg-[var(--color-surface)] text-[var(--color-fg)] border border-[var(--color-line)] hover:bg-[var(--color-hover)]'
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="landing-preview-tab"
-                            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                            className="absolute inset-0 rounded-full bg-[var(--color-accent-soft)]"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="relative z-10">{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div role="tabpanel" className="p-6 sm:p-8">
-                <AnimatePresence mode="wait">
-                  {previewTab === 'dashboard' && (
-                    <motion.div
-                      key="dashboard"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.22, ease: EASE_OUT }}
-                      className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-10 items-start"
-                    >
-                      <div className="flex flex-col gap-3 pt-1 sm:pt-2">
-                        <span className="text-[13px] text-[var(--color-muted)]">Readiness</span>
-                        <div className="flex items-center gap-4 flex-wrap">
-                          <span className="text-[40px] sm:text-[48px] font-semibold leading-[1.08] tracking-[-0.03em] tabular-nums text-[var(--color-fg)]">
-                            {readinessDisplay}%
-                          </span>
-                          <motion.span
-                            initial={{ opacity: 0, scale: 0.94 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ duration: 0.34, delay: 0.2, ease: EASE_OUT }}
-                            className="inline-flex items-center h-7 px-3 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] text-[13px] font-medium whitespace-nowrap"
-                          >
-                            A1 Distinction track
-                          </motion.span>
-                        </div>
-
-                        <div className="h-1.5 rounded-full bg-[var(--color-line)] overflow-hidden mt-1">
-                          <motion.span
-                            className="block h-full rounded-full bg-[var(--color-accent)] origin-left"
-                            style={{ width: '84.1%' }}
-                            initial={{ scaleX: 0 }}
-                            animate={{ scaleX: 1 }}
-                            transition={{ duration: 0.76, delay: 0.14, ease: EASE_OUT }}
-                          />
-                        </div>
-
-                        <motion.div
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.34, delay: 0.26, ease: EASE_OUT }}
-                          className="flex items-center gap-2 flex-wrap mt-2"
-                        >
-                          <span className="inline-flex items-center h-7 px-3 rounded-full bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] text-[13px] font-medium tabular-nums">
-                            5 papers
-                          </span>
-                          <span className="inline-flex items-center h-7 px-3 rounded-full bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] text-[13px] font-medium tabular-nums">
-                            Average 75.8%
-                          </span>
-                          <span className="inline-flex items-center h-7 px-3 rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] text-[13px] font-medium tabular-nums">
-                            Avg difficulty ×1.14
-                          </span>
-                        </motion.div>
-                      </div>
-
-                      <div className="rounded-[12px] bg-[var(--color-surface)] border border-[var(--color-line)] p-5 sm:p-6 flex flex-col gap-4">
-                        <span className="text-[13px] text-[var(--color-muted)]">What to do next</span>
-                        <p className="text-[17px] font-medium leading-[1.5] text-[var(--color-fg)]">
-                          Write out every step in A-Math proofs and calculus before doing more topical worksheets.
-                        </p>
-                        <ul className="flex flex-col gap-2.5 text-[15px]">
-                          {DASHBOARD_FOCUS_CHAPTERS.map((chapter, index) => (
-                            <motion.li
-                              key={chapter.title}
-                              initial={{ opacity: 0, x: -6 }}
-                              animate={{ opacity: 1, x: 0 }}
-                              transition={{
-                                duration: 0.32,
-                                delay: 0.16 + index * 0.06,
-                                ease: EASE_OUT,
-                              }}
-                              className="flex items-start sm:items-center gap-2.5"
-                            >
-                              <span className="inline-flex items-center h-6 px-2 rounded-[6px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] font-mono text-[13px] shrink-0">
-                                {chapter.code}
-                              </span>
-                              <span>{chapter.title}</span>
-                            </motion.li>
-                          ))}
-                        </ul>
-                      </div>
-                    </motion.div>
-                  )}
-
-                  {previewTab === 'marking' && (
-                    <motion.div
-                      key="marking"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.22, ease: EASE_OUT }}
-                      className="flex flex-col gap-5"
-                    >
-                      <div className="flex flex-wrap items-end justify-between gap-4">
-                        <div className="flex flex-col items-start gap-1.5">
-                          <span className="inline-flex items-center h-6 px-2 rounded-[6px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] font-mono text-[13px]">
-                            K341 · Paper 2
-                          </span>
-                          <span className="text-[17px] font-medium text-[var(--color-fg)]">
-                            ACS(I) Prelim 2025 A-Math Paper 2
-                          </span>
-                        </div>
-                        <span className="text-[28px] font-semibold tracking-[-0.02em] tabular-nums text-[var(--color-fg)]">
-                          66 / 90{' '}
-                          <span className="text-[17px] font-normal text-[var(--color-muted)]">
-                            73.3%
-                          </span>
-                        </span>
-                      </div>
-
-                      <ul className="divide-y divide-[var(--color-line)]">
-                        {MARKING_ROWS.map((row, index) => (
-                          <motion.li
-                            key={row.label}
-                            initial={{ opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{
-                              duration: 0.28,
-                              delay: 0.05 + index * 0.055,
-                              ease: EASE_OUT,
-                            }}
-                            className="py-3.5 first:pt-1 last:pb-0 flex items-start justify-between gap-4"
-                          >
-                            <div className="flex flex-col gap-0.5 min-w-0">
-                              <span className="text-[15px] font-medium text-[var(--color-fg)]">
-                                {row.label}
-                              </span>
-                              <span className="text-[13px] text-[var(--color-muted)]">
-                                {row.reason}
-                              </span>
-                            </div>
-                            <motion.span
-                              initial={{ opacity: 0, scale: 0.92 }}
-                              animate={{ opacity: 1, scale: 1 }}
-                              transition={{
-                                duration: 0.24,
-                                delay: 0.1 + index * 0.055,
-                                ease: EASE_OUT,
-                              }}
-                              className={`inline-flex items-center h-7 px-3 rounded-full text-[13px] font-medium tabular-nums shrink-0 ${
-                                row.tone === 'full'
-                                  ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]'
-                                  : row.tone === 'partial'
-                                    ? 'bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)]'
-                                    : 'bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)]'
-                              }`}
-                            >
-                              {row.score}
-                            </motion.span>
-                          </motion.li>
-                        ))}
-                      </ul>
-                    </motion.div>
-                  )}
-
-                  {previewTab === 'syllabus' && (
-                    <motion.div
-                      key="syllabus"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.22, ease: EASE_OUT }}
-                      className="flex flex-col gap-5"
-                    >
-                      <div
-                        className="flex flex-wrap gap-2"
-                        role="group"
-                        aria-label="Filter syllabus preview by subject"
-                      >
-                        {(
-                          [
-                            { id: 'all', code: null, label: 'All' },
-                            { id: 'K310', code: 'K310', label: 'E-Math' },
-                            { id: 'K341', code: 'K341', label: 'A-Math' },
-                          ] as const
-                        ).map((filter) => {
-                          const active = syllabusFilter === filter.id;
-                          return (
-                            <button
-                              key={filter.id}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => setSyllabusFilter(filter.id)}
-                              className={`relative inline-flex items-center gap-2 h-9 px-3.5 rounded-full text-[13px] transition-colors duration-150 cursor-pointer ${
-                                active
-                                  ? 'text-[var(--color-accent-ink)] font-medium border border-transparent'
-                                  : 'border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-fg)] hover:bg-[var(--color-hover)]'
-                              }`}
-                            >
-                              {active && (
-                                <motion.span
-                                  layoutId="landing-syllabus-filter"
-                                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                                  className="absolute inset-0 rounded-full bg-[var(--color-accent-soft)]"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              {filter.code && (
-                                <span
-                                  className={`relative z-10 font-mono ${
-                                    active ? 'opacity-80' : 'text-[var(--color-muted)]'
-                                  }`}
-                                >
-                                  {filter.code}
-                                </span>
-                              )}
-                              <span className="relative z-10">{filter.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <ul className="divide-y divide-[var(--color-line)]">
-                        <AnimatePresence mode="popLayout" initial={false}>
-                          {visibleSyllabusChapters.map((ch, index) => (
-                            <motion.li
-                              key={`${ch.code}-${ch.name}`}
-                              layout
-                              initial={{ opacity: 0, y: 6 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -4 }}
-                              transition={{
-                                duration: 0.22,
-                                delay: index * 0.035,
-                                ease: EASE_OUT,
-                              }}
-                              className="min-h-[48px] py-2 flex items-center justify-between gap-3"
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                {syllabusFilter === 'all' && (
-                                  <span className="inline-flex items-center h-6 px-2 rounded-[6px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] font-mono text-[12px] shrink-0">
-                                    {ch.code}
-                                  </span>
-                                )}
-                                <span className="text-[15px] text-[var(--color-fg)]">{ch.name}</span>
-                              </div>
-                              {ch.focus && (
-                                <span className="inline-flex items-center h-7 px-3 rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] text-[13px] font-medium shrink-0">
-                                  Needs focus
-                                </span>
-                              )}
-                            </motion.li>
-                          ))}
-                        </AnimatePresence>
-                      </ul>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </div>
-          </motion.section>
-
-          {/* How it works band */}
-          <section className="bg-[var(--color-surface)] py-20 sm:py-24">
-            <div className="max-w-[1120px] mx-auto px-5 sm:px-8 flex flex-col gap-12">
-              <motion.h2
-                initial={{ opacity: 0, y: 12 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.42, ease: EASE_OUT }}
-                className="text-[28px] font-semibold leading-[1.25] tracking-[-0.02em] text-center"
-              >
-                How it works
-              </motion.h2>
-
-              <ol className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10">
-                {HOW_IT_WORKS_STEPS.map((step, index) => {
-                  const Icon = step.Icon;
-                  return (
-                    <motion.li
-                      key={step.title}
-                      initial={{ opacity: 0, y: 16 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true, amount: 0.2 }}
-                      transition={{ duration: 0.44, delay: index * 0.09, ease: EASE_OUT }}
-                      className="group flex flex-col gap-3"
-                    >
-                      <span
-                        className={`w-11 h-11 rounded-full ${step.iconBg} inline-flex items-center justify-center transition-transform duration-200 ease-out group-hover:-translate-y-0.5`}
-                        aria-hidden="true"
-                      >
-                        <Icon className="w-5 h-5" strokeWidth={1.5} />
-                      </span>
-                      <h3 className="text-[17px] font-semibold leading-[1.4]">
-                        <span className="text-[var(--color-muted)] font-normal mr-1.5">
-                          {step.number}
-                        </span>
-                        {step.title}
-                      </h3>
-                      <p className="text-[15px] text-[var(--color-muted)] leading-[1.55]">
-                        {step.description}
-                      </p>
-                    </motion.li>
-                  );
-                })}
-              </ol>
-            </div>
-          </section>
-
-          {/* Built for SEC Mathematics */}
-          <section className="py-20 sm:py-24">
-            <div className="max-w-[1120px] mx-auto px-5 sm:px-8 flex flex-col gap-10">
+            <div className="mt-7 grid grid-cols-1 md:grid-cols-2 gap-5">
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.42, ease: EASE_OUT }}
-                className="text-center flex flex-col gap-2"
+                transition={{ duration: 0.4, ease: EASE_OUT }}
+                className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 flex flex-col justify-between gap-5"
               >
-                <h2 className="text-[28px] font-semibold leading-[1.25] tracking-[-0.02em]">
-                  Built for SEC Mathematics
-                </h2>
-                <p className="text-[15px] text-[var(--color-muted)]">
-                  Two subjects, marked to the 2027 SEC (G3) syllabuses.
-                </p>
+                <div className="space-y-2">
+                  <span className="text-[12px] font-medium text-[var(--color-muted)]">
+                    Problem 1
+                  </span>
+                  <h3 className="text-[18px] font-semibold tracking-[-0.01em] text-[var(--color-fg)]">
+                    Marking takes as long as the paper
+                  </h3>
+                  <p className="text-[14px] text-[var(--color-muted)] leading-[1.6]">
+                    Flipping between your script and the answer key, question by question, eats your
+                    evening. And it&apos;s easy to be generous with your own method marks.
+                  </p>
+                </div>
+                <div className="rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] px-3.5 py-2.5 text-[13px] font-medium flex items-start gap-2">
+                  <Check className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2.2} aria-hidden="true" />
+                  <span>txtMaths marks every line the SEC way, so you don&apos;t have to.</span>
+                </div>
               </motion.div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <motion.div
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  whileHover={{ y: -3 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.44, ease: EASE_OUT }}
-                  className="rounded-[16px] p-7 bg-[var(--color-sand-soft)] flex flex-col items-start gap-3"
-                >
-                  <span className="inline-flex items-center h-6 px-2 rounded-[6px] bg-[var(--color-surface)] text-[var(--color-sand-ink)] font-mono text-[13px]">
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.4, delay: 0.08, ease: EASE_OUT }}
+                className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 flex flex-col justify-between gap-5"
+              >
+                <div className="space-y-2">
+                  <span className="text-[12px] font-medium text-[var(--color-muted)]">
+                    Problem 2
+                  </span>
+                  <h3 className="text-[18px] font-semibold tracking-[-0.01em] text-[var(--color-fg)]">
+                    A score doesn&apos;t tell you what to study
+                  </h3>
+                  <p className="text-[14px] text-[var(--color-muted)] leading-[1.6]">
+                    66 out of 90 says how you did, not where the marks went. So you end up redoing
+                    chapters you already know.
+                  </p>
+                </div>
+                <div className="rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] px-3.5 py-2.5 text-[13px] font-medium flex items-start gap-2">
+                  <Check className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2.2} aria-hidden="true" />
+                  <span>
+                    txtMaths adds up every paper and tells you which chapters to practise first.
+                  </span>
+                </div>
+              </motion.div>
+            </div>
+          </section>
+
+          {/* 3. Interactive Product Preview Section */}
+          <section className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20 sm:pb-24">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+              <div className="space-y-1.5">
+                <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
+                  What you get after each paper
+                </h2>
+                <p className="text-[15px] text-[var(--color-muted)] max-w-[480px]">
+                  Every line marked, one readiness score across all your papers, and a short list of
+                  what to practise next.
+                </p>
+              </div>
+
+              <div
+                role="tablist"
+                aria-label="Preview views"
+                className="inline-flex self-start p-1 rounded-[10px] bg-[var(--color-sunk)] shrink-0"
+              >
+                {PREVIEW_TABS.map((tab) => {
+                  const active = previewTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setPreviewTab(tab.id)}
+                      className={`h-9 px-3.5 rounded-[8px] text-[13px] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]'
+                          : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div
+              role="tabpanel"
+              className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-7"
+            >
+              <AnimatePresence mode="wait">
+                {previewTab === 'dashboard' && (
+                  <motion.div
+                    key="dashboard"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.18, ease: EASE_OUT }}
+                    className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center"
+                  >
+                    <div className="md:col-span-6 space-y-3">
+                      <span className="text-[13px] text-[var(--color-muted)]">
+                        Readiness, 5 papers
+                      </span>
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <span className="text-[40px] sm:text-[46px] font-semibold tracking-[-0.03em] leading-none text-[var(--color-fg)] tabular-nums">
+                          {readinessDisplay}%
+                        </span>
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] text-[12px] font-medium">
+                          A1 Distinction track
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-[var(--color-sunk)] overflow-hidden">
+                        <motion.span
+                          className="block h-full rounded-full bg-[var(--color-primary)] origin-left"
+                          style={{ width: '84.1%' }}
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: 1 }}
+                          transition={{ duration: 0.7, ease: EASE_OUT }}
+                        />
+                      </div>
+                      <p className="text-[13px] text-[var(--color-muted)] tabular-nums pt-0.5">
+                        Average 79.8% · 5 papers logged
+                      </p>
+                    </div>
+
+                    <div className="md:col-span-6 rounded-[10px] bg-[var(--color-sunk)] p-5 space-y-3">
+                      <span className="text-[12.5px] font-medium text-[var(--color-muted)]">
+                        Weak chapters
+                      </span>
+                      <ul className="space-y-2.5 text-[14px]">
+                        {[
+                          { name: 'Differentiation and integration', lost: '-8' },
+                          { name: 'Trigonometric identities', lost: '-7' },
+                          { name: 'Vectors in two dimensions', lost: '-4' },
+                        ].map((row) => (
+                          <li
+                            key={row.name}
+                            className="flex items-center justify-between gap-3"
+                          >
+                            <span className="font-medium text-[var(--color-fg)]">{row.name}</span>
+                            <span className="px-2 py-0.5 rounded-[6px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] text-[12px] font-semibold tabular-nums">
+                              {row.lost}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </motion.div>
+                )}
+
+                {previewTab === 'marking' && (
+                  <motion.div
+                    key="marking"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.18, ease: EASE_OUT }}
+                    className="space-y-4"
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-3 pb-3 border-b border-[var(--color-line)]">
+                      <div>
+                        <span className="text-[12px] text-[var(--color-muted)]">
+                          K341 · Paper 2
+                        </span>
+                        <p className="text-[16px] font-semibold text-[var(--color-fg)]">
+                          ACS(I) Prelim 2025, A Maths Paper 2
+                        </p>
+                      </div>
+                      <span className="text-[26px] font-semibold tracking-[-0.02em] text-[var(--color-fg)] tabular-nums">
+                        58 / 74{' '}
+                        <span className="text-[15px] font-normal text-[var(--color-muted)]">
+                          78.4%
+                        </span>
+                      </span>
+                    </div>
+
+                    <ul className="divide-y divide-[var(--color-line)]">
+                      {[
+                        {
+                          q: 'Q1 · Quadratic functions',
+                          note: 'Discriminant condition set up and solved correctly.',
+                          score: '6 / 6',
+                          cls: 'bg-[var(--color-well-soft)] text-[var(--color-well-ink)]',
+                        },
+                        {
+                          q: 'Q3 · Partial fractions',
+                          note: 'Sign slip when solving for A. First mistake on line 4.',
+                          score: '5 / 8',
+                          cls: 'bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)]',
+                        },
+                        {
+                          q: 'Q4 · Trigonometric identities',
+                          note: 'Worked on both sides at once. Start from one side and reach the other.',
+                          score: '4 / 8',
+                          cls: 'bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)]',
+                        },
+                      ].map((row) => (
+                        <li
+                          key={row.q}
+                          className="py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-4"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[14px] font-medium text-[var(--color-fg)]">{row.q}</p>
+                            <p className="text-[13px] text-[var(--color-muted)]">{row.note}</p>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-[8px] text-[12px] font-semibold tabular-nums shrink-0 ${row.cls}`}
+                          >
+                            {row.score}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </motion.div>
+                )}
+
+                {previewTab === 'syllabus' && (
+                  <motion.div
+                    key="syllabus"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.18, ease: EASE_OUT }}
+                    className="divide-y divide-[var(--color-line)]"
+                  >
+                    {[
+                      { code: 'K341', name: 'Quadratic functions', status: 'Strong' as const },
+                      {
+                        code: 'K341',
+                        name: 'Polynomials and partial fractions',
+                        status: 'Needs focus' as const,
+                      },
+                      {
+                        code: 'K341',
+                        name: 'Trigonometric functions, identities and equations',
+                        status: 'Needs focus' as const,
+                      },
+                      {
+                        code: 'K310',
+                        name: 'Vectors in two dimensions',
+                        status: 'Needs focus' as const,
+                      },
+                      { code: 'K310', name: 'Statistics', status: 'Strong' as const },
+                    ].map((ch) => (
+                      <div
+                        key={ch.name}
+                        className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="px-2 py-0.5 rounded-[6px] border border-[var(--color-line)] text-[11px] font-medium text-[var(--color-muted)] shrink-0">
+                            {ch.code}
+                          </span>
+                          <span className="text-[14px] font-medium text-[var(--color-fg)] truncate">
+                            {ch.name}
+                          </span>
+                        </div>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-[8px] text-[12px] font-medium shrink-0 ${
+                            ch.status === 'Strong'
+                              ? 'bg-[var(--color-well-soft)] text-[var(--color-well-ink)]'
+                              : 'bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)]'
+                          }`}
+                        >
+                          {ch.status}
+                        </span>
+                      </div>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </section>
+
+          {/* 4. How it works (Surface band) */}
+          <section className="bg-[var(--color-surface)] border-y border-[var(--color-line)]/70 py-20 sm:py-24">
+            <div className="max-w-[1040px] mx-auto px-5 sm:px-6 space-y-10">
+              <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
+                How it works
+              </h2>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                {/* 01 */}
+                <div className="flex flex-col justify-between gap-5">
+                  <div className="space-y-2">
+                    <span className="text-[12px] font-medium text-[var(--color-muted)] tabular-nums">
+                      01
+                    </span>
+                    <h3 className="text-[17px] font-semibold text-[var(--color-fg)]">
+                      Upload a paper you&apos;ve done
+                    </h3>
+                    <p className="text-[14px] text-[var(--color-muted)] leading-[1.6]">
+                      Scan your script or export it from your iPad. Add separate working or an
+                      answer key if you have them.
+                    </p>
+                  </div>
+                  <div className="rounded-[8px] bg-[var(--color-sunk)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12.5px]">
+                    <span className="inline-flex items-center gap-2 text-[var(--color-fg)] font-medium truncate">
+                      <FileText className="w-3.5 h-3.5 text-[var(--color-muted)] shrink-0" aria-hidden="true" />
+                      <span className="truncate">ACSI_Prelim_AMath_P2.pdf</span>
+                    </span>
+                    <span className="text-[var(--color-muted)] shrink-0 tabular-nums">
+                      14 pages
+                    </span>
+                  </div>
+                </div>
+
+                {/* 02 */}
+                <div className="flex flex-col justify-between gap-5">
+                  <div className="space-y-2">
+                    <span className="text-[12px] font-medium text-[var(--color-muted)] tabular-nums">
+                      02
+                    </span>
+                    <h3 className="text-[17px] font-semibold text-[var(--color-fg)]">
+                      Get it marked, line by line
+                    </h3>
+                    <p className="text-[14px] text-[var(--color-muted)] leading-[1.6]">
+                      Method and accuracy marks the SEAB way, with a reason next to every mark you
+                      lost.
+                    </p>
+                  </div>
+                  <div className="rounded-[8px] bg-[var(--color-sunk)] px-3.5 py-2.5 space-y-1.5 text-[12.5px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[var(--color-fg)]">
+                        <Check className="w-3.5 h-3.5 text-[var(--color-well-ink)]" strokeWidth={2.2} aria-hidden="true" />
+                        Q2 Surds
+                      </span>
+                      <span className="text-[var(--color-muted)] tabular-nums">4 / 4</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[var(--color-fg)]">
+                        <X className="w-3.5 h-3.5 text-[var(--color-red)]" strokeWidth={2.2} aria-hidden="true" />
+                        Q4(b) Trig identities
+                      </span>
+                      <span className="text-[var(--color-muted)] tabular-nums">0 / 4</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 03 */}
+                <div className="flex flex-col justify-between gap-5">
+                  <div className="space-y-2">
+                    <span className="text-[12px] font-medium text-[var(--color-muted)] tabular-nums">
+                      03
+                    </span>
+                    <h3 className="text-[17px] font-semibold text-[var(--color-fg)]">
+                      Fix the chapters that cost you
+                    </h3>
+                    <p className="text-[14px] text-[var(--color-muted)] leading-[1.6]">
+                      Your papers add up to one readiness score and a short list of what to practise
+                      next.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="px-2.5 py-1 rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] text-[12px] font-medium">
+                      Trig identities
+                    </span>
+                    <span className="px-2.5 py-1 rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] text-[12px] font-medium">
+                      Logarithms strong
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 5. The slips it catches */}
+          <section className="max-w-[1040px] mx-auto px-5 sm:px-6 py-20 sm:py-24">
+            <div className="space-y-1.5 mb-7">
+              <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
+                The slips it catches
+              </h2>
+              <p className="text-[15px] text-[var(--color-muted)]">
+                Small things that quietly cost marks. These are the ones we see most.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {SLIPS_ITEMS.map((item) => {
+                const badgeCls =
+                  item.tone === 'red'
+                    ? 'bg-[var(--color-red-soft)] text-[var(--color-red-ink)]'
+                    : item.tone === 'coral'
+                      ? 'bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)]'
+                      : 'bg-[var(--color-taupe-soft)] text-[var(--color-taupe-ink)]';
+
+                return (
+                  <div
+                    key={item.title}
+                    className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 space-y-2.5"
+                  >
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-[6px] text-[11.5px] font-medium ${badgeCls}`}
+                    >
+                      {item.badge}
+                    </span>
+                    <h3 className="text-[15px] font-semibold text-[var(--color-fg)] leading-snug">
+                      {item.title}
+                    </h3>
+                    <p className="text-[13px] text-[var(--color-muted)] leading-relaxed">
+                      {item.detail}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 6. Two subjects, nothing else */}
+          <section className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20 sm:pb-24">
+            <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)] mb-7">
+              Two subjects, nothing else
+            </h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-[19px] font-semibold text-[var(--color-fg)]">E Maths</h3>
+                    <p className="text-[13.5px] text-[var(--color-muted)] mt-0.5">
+                      Mathematics (G3) for the 2027 SEC.
+                    </p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-[6px] border border-[var(--color-line)] text-[12px] font-medium text-[var(--color-muted)]">
                     K310
                   </span>
-                  <h3 className="text-[20px] font-semibold tracking-[-0.01em] text-[var(--color-fg)]">
-                    E-Math{' '}
-                    <span className="font-normal text-[var(--color-muted)]">· Mathematics</span>
-                  </h3>
-                  <ul className="flex flex-col gap-2 text-[15px] text-[var(--color-fg)] mt-1">
-                    {['Number and algebra', 'Geometry and measurement', 'Statistics and probability'].map(
-                      (strand) => (
-                        <li key={strand} className="flex items-center gap-2.5">
-                          <span
-                            className="w-2 h-2 rounded-full bg-[var(--color-sand)] shrink-0"
-                            aria-hidden="true"
-                          />
-                          <span>{strand}</span>
-                        </li>
-                      )
-                    )}
-                  </ul>
-                </motion.div>
+                </div>
+                <ul className="space-y-2 text-[14px] text-[var(--color-fg)]">
+                  {[
+                    { name: 'Number and algebra', color: 'bg-[#2B4570] dark:bg-[#A8D0DB]' },
+                    { name: 'Geometry and measurement', color: 'bg-[#E49273]' },
+                    { name: 'Statistics and probability', color: 'bg-[#A8D0DB] dark:bg-[#56648C]' },
+                  ].map((strand) => (
+                    <li key={strand.name} className="flex items-center gap-2.5">
+                      <span
+                        className={`w-2 h-2 rounded-[2px] shrink-0 ${strand.color}`}
+                        aria-hidden="true"
+                      />
+                      <span>{strand.name}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
-                <motion.div
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  whileHover={{ y: -3 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.44, delay: 0.09, ease: EASE_OUT }}
-                  className="rounded-[16px] p-7 bg-[var(--color-accent-soft)] flex flex-col items-start gap-3"
-                >
-                  <span className="inline-flex items-center h-6 px-2 rounded-[6px] bg-[var(--color-surface)] text-[var(--color-sand-ink)] font-mono text-[13px]">
+              <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-[19px] font-semibold text-[var(--color-fg)]">A Maths</h3>
+                    <p className="text-[13.5px] text-[var(--color-muted)] mt-0.5">
+                      Additional Mathematics (G3) for the 2027 SEC.
+                    </p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-[6px] border border-[var(--color-line)] text-[12px] font-medium text-[var(--color-muted)]">
                     K341
                   </span>
-                  <h3 className="text-[20px] font-semibold tracking-[-0.01em] text-[var(--color-fg)]">
-                    A-Math{' '}
-                    <span className="font-normal text-[var(--color-muted)]">
-                      · Additional Mathematics
-                    </span>
-                  </h3>
-                  <ul className="flex flex-col gap-2 text-[15px] text-[var(--color-fg)] mt-1">
-                    {['Algebra', 'Geometry and trigonometry', 'Calculus'].map((strand) => (
-                      <li key={strand} className="flex items-center gap-2.5">
-                        <span
-                          className="w-2 h-2 rounded-full bg-[var(--color-accent)] shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span>{strand}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </motion.div>
+                </div>
+                <ul className="space-y-2 text-[14px] text-[var(--color-fg)]">
+                  {[
+                    { name: 'Algebra', color: 'bg-[#2B4570] dark:bg-[#A8D0DB]' },
+                    { name: 'Geometry and trigonometry', color: 'bg-[#E49273]' },
+                    { name: 'Calculus', color: 'bg-[#A8D0DB] dark:bg-[#56648C]' },
+                  ].map((strand) => (
+                    <li key={strand.name} className="flex items-center gap-2.5">
+                      <span
+                        className={`w-2 h-2 rounded-[2px] shrink-0 ${strand.color}`}
+                        aria-hidden="true"
+                      />
+                      <span>{strand.name}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          {/* 7. FAQ Section */}
+          <section
+            id="questions"
+            className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20 sm:pb-24 scroll-mt-20"
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
+              <div className="lg:col-span-4">
+                <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
+                  Questions people ask
+                </h2>
+              </div>
+
+              <div className="lg:col-span-8 divide-y divide-[var(--color-line)] border-t border-b border-[var(--color-line)]">
+                {FAQ_ITEMS.map((item, idx) => {
+                  const isOpen = openFaq === idx;
+                  return (
+                    <div key={item.q}>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenFaq(isOpen ? null : idx)}
+                        className="w-full py-4 flex items-center justify-between gap-4 text-left cursor-pointer group"
+                      >
+                        <span className="text-[15px] font-medium text-[var(--color-fg)]">
+                          {item.q}
+                        </span>
+                        {isOpen ? (
+                          <Minus
+                            className="w-4 h-4 text-[var(--color-muted)] shrink-0"
+                            strokeWidth={1.8}
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Plus
+                            className="w-4 h-4 text-[var(--color-muted)] shrink-0"
+                            strokeWidth={1.8}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                      {isOpen && (
+                        <p className="pb-4 text-[14px] text-[var(--color-muted)] leading-[1.65] max-w-[580px]">
+                          {item.a}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* 8. Bottom CTA Card */}
+          <section className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20">
+            <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-7 sm:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-8">
+              <div className="space-y-4 max-w-[460px]">
+                <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
+                  Leave the marking to us.
+                </h2>
+                <p className="text-[15px] text-[var(--color-muted)] leading-[1.6]">
+                  Create a free account, upload the worksheet sitting on your desk, and spend the
+                  time you save on the chapters that need it.
+                </p>
+                <div className="flex flex-wrap items-center gap-5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onGetStarted('signup')}
+                    className="inline-flex items-center justify-center h-[44px] px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+                  >
+                    Create free account
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onGetStarted('signin')}
+                    className="inline-flex items-center h-[44px] text-[14px] font-medium text-[var(--color-fg)] underline underline-offset-[4px] decoration-[var(--color-line)] hover:decoration-[var(--color-fg)] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    I already have one
+                  </button>
+                </div>
+              </div>
+
+              <div className="hidden sm:flex items-center justify-center pr-2" aria-hidden="true">
+                <TxtMathsMark className="w-[108px] h-[108px] rotate-[5deg]" />
               </div>
             </div>
           </section>
         </main>
 
         {/* Footer */}
-        <footer className="w-full pt-4 pb-16">
-          <div className="max-w-[1120px] mx-auto px-5 sm:px-8 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-            <div className="flex flex-col gap-2.5">
+        <footer className="w-full border-t border-[var(--color-line)]/70 py-10">
+          <div className="max-w-[1040px] mx-auto px-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="space-y-1.5">
               <TxtPrepareLogo size="sm" />
               <p className="text-[13px] text-[var(--color-muted)]">
-                For Sec 4 students taking the 2027 SEC. Not affiliated with SEAB.
+                Made in Singapore for Sec 4 students taking the 2027 SEC.
               </p>
             </div>
 
-            <div className="flex items-center gap-5 text-[13px] text-[var(--color-muted)]">
+            <div className="flex flex-wrap items-center gap-5 text-[13px] text-[var(--color-muted)]">
               <button
                 type="button"
                 onClick={() => setLegalModal('privacy')}
@@ -702,12 +952,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
               >
                 Terms
               </button>
-              <span>© 2026 txtPrepare</span>
+              <button
+                type="button"
+                onClick={() => setLegalModal('contact')}
+                className="hover:text-[var(--color-fg)] transition-colors cursor-pointer"
+              >
+                Contact
+              </button>
+              <span>© 2026 txtMaths</span>
             </div>
           </div>
         </footer>
 
-        {/* Privacy / Terms Info Dialog */}
+        {/* Privacy / Terms / Contact Dialog */}
         <AnimatePresence>
           {legalModal && (
             <div
@@ -729,35 +986,40 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.97, y: 6 }}
                 transition={{ duration: 0.18, ease: EASE_OUT }}
-                className="relative z-10 max-w-md w-full rounded-[12px] bg-[var(--color-surface)] tp-shadow-soft p-6 sm:p-7 space-y-4"
+                className="relative z-10 max-w-md w-full rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] tm-shadow-float p-6 sm:p-7 space-y-4"
               >
                 <div className="flex items-center justify-between gap-4">
-                  <h2 id="legal-modal-title" className="text-[20px] font-semibold tracking-[-0.01em]">
-                    {legalModal === 'privacy' ? 'Privacy Policy' : 'Terms of Use'}
+                  <h2 id="legal-modal-title" className="text-[20px] font-semibold tracking-[-0.015em]">
+                    {legalModal === 'privacy'
+                      ? 'Privacy Policy'
+                      : legalModal === 'terms'
+                        ? 'Terms of Use'
+                        : 'Contact'}
                   </h2>
                   <button
                     type="button"
                     onClick={() => setLegalModal(null)}
                     aria-label="Close dialog"
-                    className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[var(--color-muted)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
+                    className="w-9 h-9 rounded-[8px] inline-flex items-center justify-center text-[var(--color-muted)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
                   >
-                    <X className="w-4 h-4" strokeWidth={1.5} />
+                    <X className="w-4 h-4" strokeWidth={1.7} />
                   </button>
                 </div>
-                <p className="text-[15px] text-[var(--color-muted)] leading-relaxed">
+                <p className="text-[14px] text-[var(--color-muted)] leading-relaxed">
                   {legalModal === 'privacy'
-                    ? 'Your uploaded E-Math and A-Math papers are used only to mark your working and calculate your personal readiness score. Only you can access your logged papers, and you can delete any paper at any time.'
-                    : 'txtPrepare is a study companion for Sec 4 students preparing for the 2027 Singapore–Cambridge SEC K310 and K341 syllabuses. Marking guidance is provided for revision and is not affiliated with or endorsed by SEAB.'}
+                    ? 'Your uploaded E Maths and A Maths papers are used only to mark your working and calculate your personal readiness score. Only you can access your logged papers, and you can delete any paper at any time.'
+                    : legalModal === 'terms'
+                      ? 'txtMaths is a study companion for Sec 4 students preparing for the 2027 Singapore–Cambridge SEC K310 and K341 syllabuses. Marking guidance is provided for revision and is not affiliated with or endorsed by SEAB.'
+                      : 'Have a question or spotted a marking slip? Sign in and review the flagged mark inside your paper breakdown, or reach out through your school coordinator.'}
                 </p>
                 <div className="pt-2 flex justify-end">
-                  <motion.button
+                  <button
                     type="button"
-                    whileTap={{ scale: 0.97 }}
                     onClick={() => setLegalModal(null)}
-                    className="h-9 px-4 rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] text-[13px] font-medium hover:opacity-85 transition-opacity cursor-pointer"
+                    className="h-9 px-4 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[13px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
                   >
                     Got it
-                  </motion.button>
+                  </button>
                 </div>
               </motion.div>
             </div>

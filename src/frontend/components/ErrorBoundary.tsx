@@ -30,7 +30,7 @@ export class ErrorBoundary extends React.Component<
       return (
         <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-fg)] flex items-center justify-center px-5">
           <div className="max-w-md w-full rounded-[12px] bg-[var(--color-surface)] border border-[var(--color-line)] p-7 space-y-4">
-            <h1 className="text-[20px] font-semibold tracking-[-0.01em]">
+            <h1 className="text-[20px] font-semibold tracking-[-0.015em]">
               Something went wrong
             </h1>
             <p className="text-[15px] text-[var(--color-muted)] leading-relaxed">
@@ -39,7 +39,7 @@ export class ErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex items-center justify-center h-[44px] px-5 rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] text-[15px] font-medium hover:opacity-85 transition-opacity cursor-pointer"
+              className="inline-flex items-center justify-center h-[44px] px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
             >
               Reload page
             </button>

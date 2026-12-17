@@ -15,7 +15,7 @@ async function startServer() {
   const httpServer = http.createServer(app);
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'txtPrepare' });
+    res.json({ status: 'ok', service: 'txtMaths' });
   });
 
   if (isProduction) {
@@ -58,7 +58,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`txtPrepare listening on http://0.0.0.0:${PORT}`);
+    console.log(`txtMaths listening on http://0.0.0.0:${PORT}`);
   });
 }
 

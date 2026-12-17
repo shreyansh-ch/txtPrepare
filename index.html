@@ -3,34 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#FFEEDB" />
+    <meta name="theme-color" content="#F1F5F8" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="txtPrepare" />
+    <meta name="apple-mobile-web-app-title" content="txtMaths" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="mask-icon" href="/favicon.svg" color="#23735A" />
+    <link rel="mask-icon" href="/favicon.svg" color="#2B4570" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <title>txtPrepare — Know where you stand before exam day</title>
+    <title>txtMaths — Stop marking your own worksheets</title>
     <meta
       name="description"
-      content="Upload an E-Math or A-Math paper you've finished. Marked question by question to the 2027 Singapore-Cambridge SEC standard, with readiness tracking and focus chapters."
+      content="Upload an E Maths or A Maths worksheet you've finished. Marked line by line to the 2027 Singapore-Cambridge SEC standard, with readiness tracking and weak chapter focus."
     />
-    <meta property="og:title" content="txtPrepare — Know where you stand before exam day" />
+    <meta property="og:title" content="txtMaths — Stop marking your own worksheets" />
     <meta
       property="og:description"
-      content="Upload an E-Math or A-Math paper you've finished. Marked question by question to the 2027 Singapore-Cambridge SEC standard, with readiness tracking and focus chapters."
+      content="Upload an E Maths or A Maths worksheet you've finished. Marked line by line to the 2027 Singapore-Cambridge SEC standard, with readiness tracking and weak chapter focus."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <script>
@@ -38,7 +38,8 @@
         try {
           var params = new URLSearchParams(window.location.search);
           var forced = params.get('theme');
-          var stored = localStorage.getItem('txtprepare_theme');
+          var stored =
+            localStorage.getItem('txtmaths_theme') || localStorage.getItem('txtprepare_theme');
           var isDark = forced === 'dark' || (!forced && stored === 'dark');
           if (isDark) {
             document.documentElement.classList.add('dark');
@@ -47,13 +48,13 @@
           }
           var metaTheme = document.querySelector('meta[name="theme-color"]');
           if (metaTheme) {
-            metaTheme.setAttribute('content', isDark ? '#16120D' : '#FFEEDB');
+            metaTheme.setAttribute('content', isDark ? '#0F1622' : '#F1F5F8');
           }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-[var(--color-bg)] text-[var(--color-fg)] antialiased selection:bg-[var(--color-accent-soft)] selection:text-[var(--color-accent-ink)]">
+  <body class="bg-[var(--color-bg)] text-[var(--color-fg)] antialiased selection:bg-[var(--color-well-soft)] selection:text-[var(--color-fg)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

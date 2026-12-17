@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Check, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import { Check, FileText, Flag, Loader2, Pencil, Trash2, X } from 'lucide-react';
 import {
   deriveWeakChaptersFromPaper,
   formatMarksFraction,
@@ -7,7 +7,6 @@ import {
   getSubjectCode,
   inferPaperMetadata,
   MAX_TITLE_LENGTH,
-  questionNeedsChecking,
   type Paper,
   type PaperQuestion,
   type StepCheck,
@@ -20,32 +19,32 @@ interface PaperDetailDrawerProps {
   onClose: () => void;
   onRenameTitle: (paperId: string, nextTitle: string) => Promise<void>;
   onDelete: (paperId: string) => Promise<void>;
+  onUploadAgain: () => void;
 }
 
-function formatMarkedDate(isoDate: string): string {
+function formatShortMarkedDate(isoDate: string): string {
   const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) return 'Recently marked';
-  return `Marked ${parsed.toLocaleDateString('en-GB', {
+  if (Number.isNaN(parsed.getTime())) return 'Recently';
+  return parsed.toLocaleDateString('en-GB', {
     day: 'numeric',
     month: 'short',
-    year: 'numeric',
-  })}`;
+  });
 }
 
 function getQuestionBadgeClasses(q: PaperQuestion): string {
-  if (q.marks === null || q.max === null || q.max <= 0) {
-    return 'bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)]';
+  if (q.marks === null) {
+    return 'bg-[var(--color-sunk)] text-[var(--color-muted)]';
   }
-  if (q.marks >= q.max) {
-    return 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]';
+  if (q.max !== null && q.max > 0 && q.marks >= q.max) {
+    return 'bg-[var(--color-well-soft)] text-[var(--color-well-ink)]';
   }
   if (q.marks <= 0) {
-    return 'bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)]';
+    return 'bg-[var(--color-red-soft)] text-[var(--color-red-ink)]';
   }
-  return 'bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)]';
+  return 'bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)]';
 }
 
-function StepCheckIcon({ check, isFirstLine }: { check: StepCheck; isFirstLine: boolean }) {
+function StepCheckGlyph({ check, isFirstLine }: { check: StepCheck; isFirstLine: boolean }) {
   // stepChecks[0] is always "skip", and "skip" renders no icon (not a dash)
   if (isFirstLine || check === 'skip') {
     return <span className="w-4 shrink-0" aria-hidden="true" />;
@@ -53,21 +52,21 @@ function StepCheckIcon({ check, isFirstLine }: { check: StepCheck; isFirstLine: 
   if (check === 'ok') {
     return (
       <span
-        className="mt-0.5 w-4 h-4 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] inline-flex items-center justify-center shrink-0"
+        className="w-4 inline-flex items-center justify-center text-[var(--color-well-ink)] shrink-0 mt-0.5"
         aria-label="Correct step"
         title="Correct step"
       >
-        <Check className="w-2.5 h-2.5" strokeWidth={2.4} />
+        <Check className="w-3.5 h-3.5" strokeWidth={2.4} />
       </span>
     );
   }
   return (
     <span
-      className="mt-0.5 w-4 h-4 rounded-full bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] inline-flex items-center justify-center shrink-0"
+      className="w-4 inline-flex items-center justify-center text-[var(--color-red-ink)] shrink-0 mt-0.5"
       aria-label="Incorrect step"
       title="Incorrect step"
     >
-      <X className="w-2.5 h-2.5" strokeWidth={2.4} />
+      <X className="w-3.5 h-3.5" strokeWidth={2.4} />
     </span>
   );
 }
@@ -79,6 +78,7 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
   onClose,
   onRenameTitle,
   onDelete,
+  onUploadAgain,
 }) => {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -88,6 +88,7 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
   const [draftTitle, setDraftTitle] = useState('');
   const [savingTitle, setSavingTitle] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
+  const [expandedQuestions, setExpandedQuestions] = useState<Set<number>>(new Set());
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -98,7 +99,20 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
     setDraftTitle(paper?.title ?? '');
     setSavingTitle(false);
     setRenameError(null);
-  }, [paper?.id]);
+
+    // Auto-expand up to the first 2 questions that contain a wrong step
+    const initialExpanded = new Set<number>();
+    if (paper) {
+      let opened = 0;
+      paper.questions.forEach((q, idx) => {
+        if (opened < 2 && q.steps.length > 0 && q.stepChecks.some((c, i) => i > 0 && c === 'wrong')) {
+          initialExpanded.add(idx);
+          opened += 1;
+        }
+      });
+    }
+    setExpandedQuestions(initialExpanded);
+  }, [paper?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (isEditingTitle) {
@@ -142,6 +156,18 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
   const scoreWidth = pct !== null ? Math.max(4, Math.min(100, pct)) : 0;
   const questionCount = paper.questions.length;
   const unscoredCount = paper.unscored ?? 0;
+  const markedCount = Math.max(0, questionCount - unscoredCount);
+  const isNothingMarked =
+    paper.marks === null && (questionCount === 0 || unscoredCount >= questionCount);
+
+  const toggleWorking = (idx: number) => {
+    setExpandedQuestions((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
 
   const handleStartEditTitle = () => {
     setDraftTitle(paper.title);
@@ -200,20 +226,19 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
     >
       {/* Scrim */}
       <div
-        className="tp-animate-fade fixed inset-0 bg-[var(--color-scrim)]"
+        className="tm-animate-fade fixed inset-0 bg-[var(--color-scrim)]"
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Slide-over Panel */}
-      <aside className="tp-animate-drawer relative z-10 w-full sm:w-[540px] max-w-full h-full bg-[var(--color-surface)] border-l border-[var(--color-line)] flex flex-col overflow-hidden">
-        {/* Scrollable Content */}
+      <aside className="tm-animate-drawer tm-shadow-float relative z-10 w-full sm:w-[540px] max-w-full h-full bg-[var(--color-surface)] border-l border-[var(--color-line)] flex flex-col overflow-hidden">
         <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-6 space-y-6">
           {/* Header */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center rounded-[6px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-2 py-0.5 text-[11px] font-mono">
+                <span className="inline-flex items-center rounded-[6px] border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-muted)] px-2 py-0.5 text-[11.5px] font-medium">
                   {meta.paperNumber ? `${subjectCode} · ${meta.paperNumber}` : subjectCode}
                 </span>
                 {loadingDetail && (
@@ -224,78 +249,142 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
                 )}
               </div>
 
-              {isEditingTitle ? (
-                <form onSubmit={handleSaveTitle} className="mt-2.5 space-y-2">
-                  <input
-                    ref={titleInputRef}
-                    type="text"
-                    maxLength={MAX_TITLE_LENGTH}
-                    value={draftTitle}
-                    onChange={(e) => setDraftTitle(e.target.value)}
-                    disabled={savingTitle}
-                    aria-label="Paper title"
-                    className="w-full rounded-[8px] border border-[var(--color-accent-ink)] bg-[var(--color-bg)] px-3 py-1.5 text-[16px] font-medium text-[var(--color-fg)] focus:outline-none"
-                  />
-                  {renameError && (
-                    <p role="alert" className="text-[12px] text-[var(--color-danger-ink)]">
-                      {renameError}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="submit"
-                      disabled={savingTitle}
-                      className="rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] px-3.5 min-h-[32px] text-[12px] font-medium hover:opacity-90 disabled:opacity-60 cursor-pointer"
-                    >
-                      {savingTitle ? 'Saving…' : 'Save'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCancelEditTitle}
-                      disabled={savingTitle}
-                      className="rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] px-3.5 min-h-[32px] text-[12px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <div className="mt-2.5 flex items-start gap-2">
-                  <h2
-                    id="paper-drawer-title"
-                    className="text-[20px] font-semibold tracking-[-0.015em] text-[var(--color-fg)] leading-snug break-words"
-                  >
-                    {paper.title}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={handleStartEditTitle}
-                    aria-label="Edit paper title"
-                    title="Edit paper title"
-                    className="mt-0.5 shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
-                  >
-                    <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  </button>
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close paper details"
+                className="shrink-0 w-9 h-9 rounded-[8px] flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" strokeWidth={1.8} />
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close paper details"
-              className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" strokeWidth={1.75} />
-            </button>
+            {isEditingTitle ? (
+              <form onSubmit={handleSaveTitle} className="space-y-2.5">
+                <input
+                  ref={titleInputRef}
+                  type="text"
+                  maxLength={MAX_TITLE_LENGTH}
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  disabled={savingTitle}
+                  aria-label="Paper title"
+                  className="tm-input !h-[42px] font-medium"
+                />
+                {renameError && (
+                  <p role="alert" className="text-[12.5px] text-[var(--color-red-ink)]">
+                    {renameError}
+                  </p>
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingTitle}
+                    className="h-[34px] px-4 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[13px] font-medium hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                  >
+                    {savingTitle ? 'Saving…' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCancelEditTitle}
+                    disabled={savingTitle}
+                    className="h-[34px] px-4 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface)] text-[13px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="flex items-start justify-between gap-3">
+                <h2
+                  id="paper-drawer-title"
+                  className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.015em] text-[var(--color-fg)] leading-snug break-words"
+                >
+                  {paper.title}
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleStartEditTitle}
+                  aria-label="Rename paper"
+                  className="mt-0.5 shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[8px] text-[13px] font-medium text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" strokeWidth={1.7} aria-hidden="true" />
+                  <span>Rename</span>
+                </button>
+              </div>
+            )}
+
+            <p className="text-[13px] text-[var(--color-muted)] tabular-nums">
+              {isNothingMarked
+                ? `Uploaded ${formatShortMarkedDate(paper.createdAt)} · 0 of ${questionCount} questions marked`
+                : unscoredCount > 0
+                  ? `Marked ${formatShortMarkedDate(paper.createdAt)} · ${markedCount} of ${questionCount} questions marked`
+                  : `Marked ${formatShortMarkedDate(paper.createdAt)} · ${questionCount} ${
+                      questionCount === 1 ? 'question' : 'questions'
+                    }`}
+            </p>
           </div>
 
           {detailError && (
             <div
               role="alert"
-              className="rounded-[8px] bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] px-3.5 py-2.5 text-[13px]"
+              className="rounded-[8px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] px-3.5 py-2.5 text-[13px]"
             >
               {detailError}
+            </div>
+          )}
+
+          {/* Score Summary OR Nothing Marked Callout */}
+          {isNothingMarked ? (
+            <div className="rounded-[12px] bg-[var(--color-sunk)] p-5 space-y-3">
+              <h3 className="text-[16px] font-semibold text-[var(--color-fg)]">
+                We couldn&apos;t mark any questions on this paper
+              </h3>
+              <p className="text-[13.5px] text-[var(--color-muted)] leading-relaxed">
+                So there&apos;s no score this time. The reasons are listed below, question by
+                question. Clearer photos usually fix it.
+              </p>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={onUploadAgain}
+                  className="h-[40px] px-4 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[13.5px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  Upload again
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-baseline gap-3 flex-wrap">
+                <span className="text-[40px] sm:text-[44px] font-semibold tracking-[-0.03em] leading-none text-[var(--color-fg)] tabular-nums">
+                  {formatMarksFraction(paper.marks, paper.max)}
+                </span>
+                {pct !== null && (
+                  <span className="text-[16px] font-medium text-[var(--color-muted)] tabular-nums">
+                    {pct.toFixed(1)}%
+                  </span>
+                )}
+              </div>
+
+              <div className="h-1.5 w-full rounded-full bg-[var(--color-sunk)] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[var(--color-primary)] transition-[width] duration-300"
+                  style={{ width: `${scoreWidth}%` }}
+                />
+              </div>
+
+              {unscoredCount > 0 && (
+                <div className="space-y-2 pt-0.5">
+                  <p className="text-[13px] text-[var(--color-muted)]">
+                    Score covers the {markedCount}{' '}
+                    {markedCount === 1 ? 'question' : 'questions'} we could mark.
+                  </p>
+                  <span className="inline-flex items-center rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] px-3 py-1 text-[12.5px] font-medium">
+                    {unscoredCount} of {questionCount} questions need checking
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -304,69 +393,28 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
             <div
               role="note"
               aria-label="Upload warnings"
-              className="rounded-[8px] bg-[var(--color-sand-soft)]/70 border border-[var(--color-line)] px-3.5 py-2.5 text-[12.5px] text-[var(--color-sand-ink)] space-y-1"
+              className="rounded-[8px] bg-[var(--color-taupe-soft)] px-3.5 py-2.5 text-[13px] text-[var(--color-taupe-ink)] space-y-1.5"
             >
               {paper.warnings.map((warning, idx) => (
-                <p key={idx} className="leading-snug">
-                  {warning}
+                <p key={idx} className="flex items-start gap-2 leading-snug">
+                  <FileText className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.7} aria-hidden="true" />
+                  <span>{warning}</span>
                 </p>
               ))}
             </div>
           )}
 
-          {/* Score Summary */}
-          <div>
-            <div className="flex items-baseline gap-3 flex-wrap">
-              <span className="text-[40px] sm:text-[46px] font-semibold tracking-[-0.03em] leading-none text-[var(--color-fg)] tabular-nums">
-                {formatMarksFraction(paper.marks, paper.max)}
-              </span>
-              {pct !== null && (
-                <span className="text-[19px] font-medium text-[var(--color-muted)] tabular-nums">
-                  {pct.toFixed(1)}%
-                </span>
-              )}
-            </div>
-
-            {unscoredCount > 0 && (
-              <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] px-3 py-1.5 text-[12.5px] font-medium">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
-                <span>
-                  {unscoredCount} of {questionCount} questions need checking
-                </span>
-              </div>
-            )}
-
-            <div className="mt-3 h-2 w-full rounded-full bg-[var(--color-sand-soft)] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-300"
-                style={{ width: `${scoreWidth}%` }}
-              />
-            </div>
-
-            <div className="mt-3.5 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center rounded-full bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-2.5 py-0.5 text-[12px] font-medium">
-                {meta.paperType}
-              </span>
-              <span className="inline-flex items-center rounded-full bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-2.5 py-0.5 text-[12px] font-medium tabular-nums">
-                {questionCount} {questionCount === 1 ? 'question' : 'questions'}
-              </span>
-              <span className="inline-flex items-center rounded-full bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-2.5 py-0.5 text-[12px] font-medium">
-                {formatMarkedDate(paper.createdAt)}
-              </span>
-            </div>
-          </div>
-
-          {/* Weak Chapters */}
+          {/* Weak Chapters in this paper */}
           {weakChapters.length > 0 && (
-            <div>
-              <h3 className="text-[13px] font-semibold text-[var(--color-fg)] mb-2.5">
-                Weak chapters
+            <div className="space-y-2">
+              <h3 className="text-[13px] font-semibold text-[var(--color-fg)]">
+                Weak chapters in this paper
               </h3>
               <div className="flex flex-wrap gap-2">
                 {weakChapters.map((chapter, idx) => (
                   <span
                     key={`${chapter}-${idx}`}
-                    className="inline-flex items-center rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] px-3 py-1 text-[12px] font-medium"
+                    className="inline-flex items-center rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] px-2.5 py-1 text-[12.5px] font-medium"
                   >
                     {chapter}
                   </span>
@@ -378,21 +426,17 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
           {/* Question by Question */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--color-line)]">
-              <h3 className="text-[13px] font-semibold text-[var(--color-fg)]">
+              <h3 className="text-[14px] font-semibold text-[var(--color-fg)]">
                 Question by question
               </h3>
-              <div className="flex items-center gap-3 text-[11px] text-[var(--color-muted)]">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)]" />
-                  Full
+              <div className="flex items-center gap-3 text-[12px] text-[var(--color-muted)]">
+                <span className="inline-flex items-center gap-1">
+                  <Check className="w-3.5 h-3.5 text-[var(--color-well-ink)]" strokeWidth={2.2} aria-hidden="true" />
+                  Right
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-warning)]" />
-                  Partial
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-danger)]" />
-                  Zero
+                <span className="inline-flex items-center gap-1">
+                  <X className="w-3.5 h-3.5 text-[var(--color-red-ink)]" strokeWidth={2.2} aria-hidden="true" />
+                  Wrong
                 </span>
               </div>
             </div>
@@ -400,66 +444,105 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
             {paper.questions.length > 0 ? (
               <div className="divide-y divide-[var(--color-line)]">
                 {paper.questions.map((q, idx) => {
-                  const qNeedsCheck = questionNeedsChecking(q);
+                  const firstWrongIdx = q.stepChecks.findIndex(
+                    (check, stepIdx) => stepIdx > 0 && check === 'wrong'
+                  );
+                  const isWorkingOpen = expandedQuestions.has(idx);
+
                   return (
                     <div key={`${q.q}-${idx}`} className="py-4 space-y-2.5">
                       <div className="flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-[14px] font-medium text-[var(--color-fg)] leading-snug">
-                              {q.chapter ? `${q.q} · ${q.chapter}` : q.q}
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-[14.5px] font-semibold text-[var(--color-fg)] leading-snug">
+                            {q.chapter ? `${q.q} · ${q.chapter}` : q.q}
+                          </p>
+                          {q.explanation && (
+                            <p className="text-[13.5px] text-[var(--color-muted)] leading-relaxed">
+                              {q.explanation}
                             </p>
-                            {q.review && (
-                              <span className="inline-flex items-center rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] px-2 py-0.5 text-[11px] font-medium">
-                                Check this mark
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="shrink-0 flex flex-col items-end">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-medium tabular-nums ${getQuestionBadgeClasses(
-                              q
-                            )}`}
-                          >
-                            {formatMarksFraction(q.marks, q.max)}
-                          </span>
-                          {qNeedsCheck && (
-                            <span className="text-[11px] text-[var(--color-warning-ink)] mt-0.5">
-                              needs checking
-                            </span>
                           )}
                         </div>
+
+                        <span
+                          className={`shrink-0 inline-flex items-center rounded-[8px] px-2.5 py-0.5 text-[12.5px] font-semibold tabular-nums ${getQuestionBadgeClasses(
+                            q
+                          )}`}
+                        >
+                          {q.marks === null ? 'Not marked' : formatMarksFraction(q.marks, q.max)}
+                        </span>
                       </div>
 
-                      {/* Working lines: stepChecks[i] belongs to steps[i]; stepChecks[0] & "skip" show no icon */}
-                      {q.steps.length > 0 && (
-                        <ul
-                          aria-label={`Working steps for ${q.q}`}
-                          className="rounded-[8px] bg-[var(--color-bg)] px-3 py-2.5 space-y-2"
-                        >
-                          {q.steps.map((step, stepIdx) => {
-                            const check: StepCheck = q.stepChecks[stepIdx] ?? 'skip';
-                            return (
-                              <li
-                                key={stepIdx}
-                                className="flex items-start gap-2.5 text-[12.5px] leading-relaxed text-[var(--color-fg)]"
-                              >
-                                <StepCheckIcon check={check} isFirstLine={stepIdx === 0} />
-                                <span className="font-mono break-words min-w-0 flex-1">
-                                  {step}
-                                </span>
-                              </li>
-                            );
-                          })}
-                        </ul>
+                      {/* Review flag banner */}
+                      {q.review && (
+                        <div className="rounded-[8px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] px-3 py-2 text-[12.5px] font-medium flex items-start gap-2">
+                          <Flag className="w-3.5 h-3.5 shrink-0 mt-0.5" strokeWidth={2} aria-hidden="true" />
+                          <span>Check this mark.</span>
+                        </div>
                       )}
 
-                      {q.explanation && (
-                        <p className="text-[13px] text-[var(--color-muted)] leading-relaxed">
-                          {q.explanation}
-                        </p>
+                      {/* First mistake callout pulled out above working */}
+                      {firstWrongIdx >= 0 && q.steps[firstWrongIdx] && (
+                        <div className="rounded-[8px] bg-[var(--color-red-soft)] px-3.5 py-2.5 space-y-0.5">
+                          <p className="text-[12px] font-semibold text-[var(--color-red-ink)]">
+                            First mistake, line {firstWrongIdx + 1}
+                          </p>
+                          <p className="text-[13.5px] text-[var(--color-fg)] break-words tabular-nums">
+                            {q.steps[firstWrongIdx]}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Collapsible working lines */}
+                      {q.steps.length > 0 && (
+                        <div className="space-y-2 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleWorking(idx)}
+                            aria-expanded={isWorkingOpen}
+                            className="text-[13px] font-medium text-[var(--color-fg)] hover:underline underline-offset-[4px] cursor-pointer"
+                          >
+                            {isWorkingOpen
+                              ? 'Hide working'
+                              : `Show working, ${q.steps.length} ${
+                                  q.steps.length === 1 ? 'line' : 'lines'
+                                }`}
+                          </button>
+
+                          {isWorkingOpen && (
+                            <ol
+                              aria-label={`Working steps for ${q.q}`}
+                              className="rounded-[10px] bg-[var(--color-sunk)] p-2 space-y-0.5"
+                            >
+                              {q.steps.map((step, stepIdx) => {
+                                const check: StepCheck = q.stepChecks[stepIdx] ?? 'skip';
+                                const isFirstWrong = stepIdx === firstWrongIdx;
+                                return (
+                                  <li
+                                    key={stepIdx}
+                                    className={`px-2.5 py-1.5 rounded-[6px] flex items-start gap-2.5 text-[13px] leading-relaxed ${
+                                      isFirstWrong
+                                        ? 'bg-[var(--color-red-soft)] text-[var(--color-red-ink)] font-medium'
+                                        : 'text-[var(--color-fg)]'
+                                    }`}
+                                  >
+                                    <span className="w-4 text-[12px] text-[var(--color-muted)] tabular-nums shrink-0 mt-0.5">
+                                      {stepIdx + 1}
+                                    </span>
+                                    <StepCheckGlyph check={check} isFirstLine={stepIdx === 0} />
+                                    <span className="break-words min-w-0 flex-1 tabular-nums">
+                                      {step}
+                                    </span>
+                                    {isFirstWrong && (
+                                      <span className="text-[11.5px] font-medium text-[var(--color-red-ink)] shrink-0 whitespace-nowrap mt-0.5">
+                                        first mistake
+                                      </span>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ol>
+                          )}
+                        </div>
                       )}
                     </div>
                   );
@@ -473,9 +556,9 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
           </div>
 
           {/* Delete Paper Action */}
-          <div className="pt-2 pb-4">
+          <div className="pt-3 pb-4 border-t border-[var(--color-line)]">
             {deleteError && (
-              <p className="mb-3 text-[13px] text-[var(--color-danger-ink)] bg-[var(--color-danger-soft)] rounded-[8px] px-3 py-2">
+              <p className="mb-3 text-[13px] text-[var(--color-red-ink)] bg-[var(--color-red-soft)] rounded-[8px] px-3 py-2">
                 {deleteError}
               </p>
             )}
@@ -484,21 +567,21 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmingDelete(true)}
-                className="inline-flex items-center gap-2 rounded-full border border-[var(--color-danger)]/35 px-4 min-h-[40px] text-[13px] font-medium text-[var(--color-danger-ink)] hover:bg-[var(--color-danger-soft)] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-[8px] border border-[var(--color-red)]/35 px-4 h-[40px] text-[13.5px] font-medium text-[var(--color-red-ink)] hover:bg-[var(--color-red-soft)] transition-colors cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.7} />
                 Delete paper
               </button>
             ) : (
-              <div className="flex flex-wrap items-center gap-2.5 rounded-[12px] bg-[var(--color-danger-soft)] px-4 py-3">
-                <span className="text-[13px] text-[var(--color-danger-ink)] font-medium mr-auto">
+              <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] bg-[var(--color-red-soft)] px-4 py-3">
+                <span className="text-[13px] text-[var(--color-red-ink)] font-medium mr-auto">
                   Remove this paper from your readiness?
                 </span>
                 <button
                   type="button"
                   onClick={() => setConfirmingDelete(false)}
                   disabled={deleting}
-                  className="rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] px-3.5 min-h-[34px] text-[12px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] cursor-pointer"
+                  className="rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-line)] px-3.5 h-[34px] text-[12.5px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -506,9 +589,9 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
                   type="button"
                   onClick={handleConfirmDelete}
                   disabled={deleting}
-                  className="rounded-full bg-[var(--color-danger)] text-[var(--color-on-fg)] px-3.5 min-h-[34px] text-[12px] font-medium hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                  className="rounded-[8px] bg-[var(--color-red)] text-white px-3.5 h-[34px] text-[12.5px] font-medium hover:opacity-90 disabled:opacity-60 cursor-pointer"
                 >
-                  {deleting ? 'Deleting...' : 'Delete'}
+                  {deleting ? 'Deleting…' : 'Delete'}
                 </button>
               </div>
             )}

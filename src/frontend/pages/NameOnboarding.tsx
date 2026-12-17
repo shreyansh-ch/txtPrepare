@@ -8,6 +8,13 @@ interface NameOnboardingProps {
   onSignOut: () => void;
 }
 
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Morning';
+  if (hour < 18) return 'Afternoon';
+  return 'Evening';
+}
+
 export const NameOnboarding: React.FC<NameOnboardingProps> = ({
   initialName = '',
   onComplete,
@@ -16,6 +23,9 @@ export const NameOnboarding: React.FC<NameOnboardingProps> = ({
   const [name, setName] = useState(initialName);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const greeting = getTimeGreeting();
+  const previewName = name.trim() || 'Mei Ling';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,34 +55,37 @@ export const NameOnboarding: React.FC<NameOnboardingProps> = ({
   return (
     <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-fg)] flex flex-col">
       <header className="w-full">
-        <div className="max-w-[1120px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+        <div className="max-w-[1040px] mx-auto px-5 sm:px-6 h-16 flex items-center justify-between">
           <TxtPrepareLogo size="sm" />
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="h-9 px-3 rounded-full text-[13px] font-medium text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
-          >
-            Sign out
-          </button>
+          <div className="flex items-center gap-4">
+            <span className="text-[13px] text-[var(--color-muted)]">Step 1 of 1</span>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="text-[13px] font-medium text-[var(--color-muted)] hover:text-[var(--color-fg)] transition-colors cursor-pointer"
+            >
+              Sign out
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="flex-1 flex justify-center px-5 pt-20 sm:pt-28 pb-20">
+      <main className="flex-1 flex justify-center px-5 pt-16 sm:pt-28 pb-20">
         <form
           onSubmit={handleSubmit}
-          className="w-full max-w-[420px] flex flex-col gap-8"
+          className="w-full max-w-[440px] flex flex-col gap-6"
           noValidate
         >
-          <div className="flex flex-col gap-2">
-            <h1 className="text-[28px] font-semibold leading-[1.25] tracking-[-0.02em] text-[var(--color-fg)]">
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-[28px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
               <label htmlFor="ob-name">What should we call you?</label>
             </h1>
             <p className="text-[15px] text-[var(--color-muted)]">
-              We&apos;ll use this on your dashboard.
+              Your first name is fine. You can change it later.
             </p>
           </div>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3">
             <input
               id="ob-name"
               type="text"
@@ -82,30 +95,39 @@ export const NameOnboarding: React.FC<NameOnboardingProps> = ({
               value={name}
               disabled={submitting}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Mei Ling"
-              className="tp-input !h-[52px] !text-[17px]"
+              placeholder="Mei Ling"
+              className="tm-input !h-[50px] !text-[16px]"
             />
+
+            <p className="text-[13px] text-[var(--color-muted)]">
+              Your dashboard will say:{' '}
+              <span className="font-medium text-[var(--color-fg)]">
+                {greeting}, {previewName}.
+              </span>
+            </p>
 
             {error && (
               <div
                 role="alert"
-                className="px-3.5 py-2.5 rounded-[8px] bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] text-[13px]"
+                className="px-3.5 py-2.5 rounded-[8px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] text-[13px]"
               >
                 {error}
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full h-[44px] px-5 rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-85 disabled:opacity-40 transition-opacity duration-150 cursor-pointer"
-            >
-              {submitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <span>Continue</span>
-              )}
-            </button>
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="h-[46px] px-7 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-40 transition-opacity duration-150 cursor-pointer"
+              >
+                {submitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <span>Continue</span>
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </main>

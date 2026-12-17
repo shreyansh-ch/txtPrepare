@@ -103,21 +103,21 @@ function WorkspaceShell() {
     if (dark) {
       document.documentElement.classList.add('dark');
       try {
-        localStorage.setItem('txtprepare_theme', 'dark');
+        localStorage.setItem('txtmaths_theme', 'dark');
       } catch {
         // ignore storage errors
       }
     } else {
       document.documentElement.classList.remove('dark');
       try {
-        localStorage.setItem('txtprepare_theme', 'light');
+        localStorage.setItem('txtmaths_theme', 'light');
       } catch {
         // ignore storage errors
       }
     }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', dark ? '#16120D' : '#FFEEDB');
+      metaTheme.setAttribute('content', dark ? '#0F1622' : '#F1F5F8');
     }
   }, []);
 
@@ -386,7 +386,7 @@ function WorkspaceShell() {
     return (
       <div className="min-h-screen bg-[var(--color-bg)] flex items-center justify-center">
         <Loader2
-          className="w-5 h-5 animate-spin text-[var(--color-accent-ink)]"
+          className="w-5 h-5 animate-spin text-[var(--color-fg)]"
           aria-label="Loading session"
         />
       </div>
@@ -443,12 +443,12 @@ function WorkspaceShell() {
       {apiError &&
         !(activeView === 'dashboard' && !loadingPapers && papers.length === 0 && papersError) && (
         <div role="alert" className="max-w-[1040px] w-full mx-auto px-4 sm:px-6 pt-4">
-          <div className="rounded-[12px] px-4 py-3 text-[13px] text-[var(--color-danger-ink)] bg-[var(--color-danger-soft)] flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-[10px] px-4 py-3 text-[13px] text-[var(--color-red-ink)] bg-[var(--color-red-soft)] flex flex-wrap items-center justify-between gap-3">
             <span>{apiError}</span>
             <button
               type="button"
               onClick={handleRetrySync}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] px-3 min-h-[32px] text-[12px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-line)] px-3 h-[34px] text-[12.5px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" strokeWidth={1.7} />
               Retry
@@ -457,7 +457,7 @@ function WorkspaceShell() {
         </div>
       )}
 
-      <main className="flex-1 pb-20 sm:pb-0">
+      <main className="flex-1">
         {activeView === 'upload' ? (
           <UploadPage onSubmitPaper={handleUploadAndGrade} />
         ) : activeView === 'material' ? (
@@ -481,6 +481,7 @@ function WorkspaceShell() {
             onRetry={handleRetrySync}
             onSelectPaper={(paper) => setSelectedPaperId(paper.id)}
             onNavigateUpload={() => handleSelectView('upload')}
+            onNavigateMaterial={() => handleSelectView('material')}
             onOpenMaterialChapter={handleOpenMaterialChapter}
           />
         )}
@@ -493,6 +494,10 @@ function WorkspaceShell() {
         onClose={() => setSelectedPaperId(null)}
         onRenameTitle={handleRenamePaperTitle}
         onDelete={handleDeletePaper}
+        onUploadAgain={() => {
+          setSelectedPaperId(null);
+          handleSelectView('upload');
+        }}
       />
     </div>
   );

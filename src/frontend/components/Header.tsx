@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, LayoutDashboard, LogOut, Moon, Sun, Upload } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { PWAInstallButton, PWAInstallGuideModal } from './PWAInstallButton';
 import { TxtPrepareLogo } from './TxtPrepareLogo';
@@ -16,14 +16,10 @@ interface HeaderProps {
   onSignOut: () => void;
 }
 
-const NAV_ITEMS: Array<{
-  id: WorkspaceView;
-  label: string;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-}> = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'upload', label: 'Upload', icon: Upload },
-  { id: 'material', label: 'Material', icon: BookOpen },
+const NAV_ITEMS: ReadonlyArray<{ id: WorkspaceView; label: string }> = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'upload', label: 'Upload' },
+  { id: 'material', label: 'Material' },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -40,7 +36,7 @@ export const Header: React.FC<HeaderProps> = ({
   const { isIOS } = usePWAInstall();
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const initial = (userName.trim().charAt(0) || 'S').toUpperCase();
+  const initial = (userName.trim().charAt(0) || 'M').toUpperCase();
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -70,22 +66,22 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-20 w-full bg-[var(--color-bg)]/90 backdrop-blur-md border-b border-[var(--color-line)]/50 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-[1120px] mx-auto px-5 sm:px-8">
+      <header className="sticky top-0 z-20 w-full bg-[var(--color-bg)]/95 backdrop-blur-md border-b border-[var(--color-line)]/60 pt-[env(safe-area-inset-top)]">
+        <div className="max-w-[1040px] mx-auto px-4 sm:px-6">
           <div className="h-16 flex items-center justify-between gap-4">
             <button
               type="button"
               onClick={() => onSelectView('dashboard')}
-              className="inline-flex items-center cursor-pointer rounded-[6px]"
-              aria-label="txtPrepare Dashboard"
+              className="inline-flex items-center cursor-pointer rounded-[8px] whitespace-nowrap shrink-0"
+              aria-label="txtMaths Dashboard"
             >
               <TxtPrepareLogo size="sm" />
             </button>
 
-            {/* Desktop centered pill navigation */}
+            {/* Desktop centered segmented navigation */}
             <nav
               aria-label="Main"
-              className="hidden sm:flex items-center gap-1"
+              className="hidden sm:inline-flex items-center p-1 rounded-[10px] bg-[var(--color-sunk)]"
             >
               {NAV_ITEMS.map((item) => {
                 const isActive = activeView === item.id;
@@ -95,9 +91,9 @@ export const Header: React.FC<HeaderProps> = ({
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => onSelectView(item.id)}
-                    className={`inline-flex items-center justify-center h-9 px-3.5 rounded-full text-[15px] font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`inline-flex items-center justify-center h-9 px-4 rounded-[8px] text-[14px] font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
-                        ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]'
+                        ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]'
                         : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
                     }`}
                   >
@@ -107,7 +103,7 @@ export const Header: React.FC<HeaderProps> = ({
               })}
             </nav>
 
-            {/* Right Install CTA + Avatar & Dropdown Menu */}
+            {/* Right Install CTA + Coral-soft Square Avatar Menu */}
             <div className="flex items-center gap-2.5 shrink-0">
               <PWAInstallButton variant="header" />
 
@@ -118,7 +114,7 @@ export const Header: React.FC<HeaderProps> = ({
                   aria-label={`Account menu for ${userName}`}
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
-                  className="w-9 h-9 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] inline-flex items-center justify-center text-[15px] font-semibold transition-opacity duration-150 hover:opacity-85 cursor-pointer"
+                  className="w-9 h-9 rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] inline-flex items-center justify-center text-[15px] font-semibold transition-opacity duration-150 hover:opacity-85 cursor-pointer"
                 >
                   {initial}
                 </button>
@@ -126,115 +122,107 @@ export const Header: React.FC<HeaderProps> = ({
                 {menuOpen && (
                   <div
                     role="menu"
-                    className="tp-animate-fade tp-shadow-soft absolute right-0 top-12 w-[248px] p-2 rounded-[12px] bg-[var(--color-surface)] z-30"
+                    className="tm-animate-fade tm-shadow-menu absolute right-0 top-12 w-[252px] rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 z-30"
                   >
-                    <div className="px-3 pt-2 pb-3 flex flex-col gap-0.5">
-                      <span className="text-[15px] font-medium text-[var(--color-fg)] truncate">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[15px] font-semibold text-[var(--color-fg)] truncate">
                         {userName}
                       </span>
-                      {userEmail && (
-                        <span className="text-[13px] text-[var(--color-muted)] truncate">
-                          {userEmail}
-                        </span>
-                      )}
+                      <span className="text-[13px] text-[var(--color-muted)] truncate">
+                        {userEmail || 'Sec 4 · SEC 2027'}
+                      </span>
                     </div>
 
-                    <div className="px-3 pt-1 pb-3 flex items-center justify-between gap-3">
+                    <div className="mt-4 flex items-center justify-between gap-3">
                       <span className="text-[13px] text-[var(--color-muted)]">Theme</span>
                       <div
                         role="group"
                         aria-label="Theme"
-                        className="inline-flex p-[3px] rounded-full bg-[var(--color-hover)]"
+                        className="inline-flex p-[3px] rounded-[8px] bg-[var(--color-sunk)]"
                       >
                         <button
                           type="button"
                           onClick={() => onSetTheme(false)}
                           aria-pressed={!isDark}
-                          className={`h-[30px] px-3 rounded-full inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
+                          className={`h-[30px] px-3 rounded-[6px] text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
                             !isDark
-                              ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                              ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(43,69,112,0.1)]'
                               : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
                           }`}
                         >
-                          <Sun className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-                          <span>Light</span>
+                          Light
                         </button>
                         <button
                           type="button"
                           onClick={() => onSetTheme(true)}
                           aria-pressed={isDark}
-                          className={`h-[30px] px-3 rounded-full inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
+                          className={`h-[30px] px-3 rounded-[6px] text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
                             isDark
-                              ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(0,0,0,0.2)]'
+                              ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(0,0,0,0.3)]'
                               : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
                           }`}
                         >
-                          <Moon className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-                          <span>Dark</span>
+                          Dark
                         </button>
                       </div>
                     </div>
 
-                    <PWAInstallButton
-                      variant="menu"
-                      onOpenGuide={() => setInstallGuideOpen(true)}
-                      onAction={() => setMenuOpen(false)}
-                    />
+                    <div className="my-3.5 border-t border-[var(--color-line)]" />
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onSignOut();
-                      }}
-                      className="w-full h-[44px] px-3 rounded-[8px] flex items-center gap-3 text-[15px] font-normal text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors duration-150 text-left cursor-pointer"
-                    >
-                      <LogOut className="w-[18px] h-[18px]" strokeWidth={1.5} aria-hidden="true" />
-                      <span>Sign out</span>
-                    </button>
+                    <div className="flex flex-col gap-1 -mx-1.5">
+                      <PWAInstallButton
+                        variant="menu"
+                        onOpenGuide={() => setInstallGuideOpen(true)}
+                        onAction={() => setMenuOpen(false)}
+                      />
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onSignOut();
+                        }}
+                        className="w-full h-[40px] px-2.5 rounded-[8px] flex items-center gap-2.5 text-[14px] font-normal text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors duration-150 text-left cursor-pointer"
+                      >
+                        <LogOut className="w-[17px] h-[17px] text-[var(--color-muted)]" strokeWidth={1.6} aria-hidden="true" />
+                        <span>Sign out</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
             </div>
           </div>
+
+          {/* Mobile top segmented navigation bar */}
+          <nav
+            aria-label="Main mobile navigation"
+            className="sm:hidden pb-3"
+          >
+            <div className="grid grid-cols-3 p-1 rounded-[10px] bg-[var(--color-sunk)]">
+              {NAV_ITEMS.map((item) => {
+                const isActive = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => onSelectView(item.id)}
+                    className={`h-[40px] rounded-[8px] text-[14px] font-medium transition-colors duration-150 cursor-pointer ${
+                      isActive
+                        ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]'
+                        : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
         </div>
       </header>
-
-      {/* Mobile native-app fixed bottom tab bar */}
-      <nav
-        aria-label="Main mobile navigation"
-        className="sm:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--color-line)] bg-[var(--color-surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
-      >
-        <div className="grid grid-cols-3 h-[60px] px-2">
-          {NAV_ITEMS.map((item) => {
-            const isActive = activeView === item.id;
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={isActive ? 'page' : undefined}
-                onClick={() => onSelectView(item.id)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-[10px] my-1 transition-colors duration-150 cursor-pointer ${
-                  isActive
-                    ? 'text-[var(--color-accent-ink)]'
-                    : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
-                }`}
-              >
-                <span
-                  className={`inline-flex items-center justify-center w-11 h-7 rounded-full transition-colors duration-150 ${
-                    isActive ? 'bg-[var(--color-accent-soft)]' : ''
-                  }`}
-                >
-                  <Icon className="w-[18px] h-[18px]" strokeWidth={isActive ? 2 : 1.6} aria-hidden="true" />
-                </span>
-                <span className="text-[11px] font-medium leading-none">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
 
       <PWAInstallGuideModal
         open={installGuideOpen}

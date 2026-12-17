@@ -97,75 +97,34 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   return (
     <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-fg)] flex flex-col">
       <header className="w-full">
-        <div className="max-w-[1120px] mx-auto px-5 sm:px-8 h-16 flex items-center">
-          {onBack ? (
+        <div className="max-w-[1040px] mx-auto px-5 sm:px-6 h-16 flex items-center justify-between">
+          <TxtPrepareLogo size="sm" />
+          {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-2 h-[44px] sm:h-9 pl-2 pr-3.5 rounded-full text-[15px] sm:text-[13px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors duration-150 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-[44px] sm:h-9 px-3 rounded-[8px] text-[14px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors duration-150 cursor-pointer"
             >
-              <ArrowLeft className="w-[18px] h-[18px]" strokeWidth={1.5} aria-hidden="true" />
+              <ArrowLeft className="w-4 h-4" strokeWidth={1.7} aria-hidden="true" />
               <span>Back</span>
             </button>
-          ) : (
-            <TxtPrepareLogo size="sm" />
           )}
         </div>
       </header>
 
-      <main className="flex-1 flex justify-center px-5 pt-6 sm:pt-10 pb-20">
-        <div className="w-full max-w-[420px] flex flex-col gap-8">
-          <div className="flex flex-col items-center text-center gap-3">
-            <TxtPrepareLogo size="md" />
-            <h1 className="text-[28px] font-semibold leading-[1.25] tracking-[-0.02em] text-[var(--color-fg)]">
-              {isSignUp ? 'Create your account' : 'Welcome back'}
-            </h1>
-            <p className="text-[15px] text-[var(--color-muted)]">
-              {isSignUp
-                ? 'Free for Sec 4 students. Takes a minute.'
-                : 'Sign in to see your readiness and papers.'}
-            </p>
-          </div>
-
-          <div className="rounded-[12px] bg-[var(--color-surface)] tp-shadow-soft p-7 flex flex-col gap-5">
-            {/* Segmented Mode Switcher */}
-            <div
-              role="group"
-              aria-label="Account"
-              className="flex p-[3px] rounded-full bg-[var(--color-hover)]"
-            >
-              <button
-                type="button"
-                aria-pressed={isSignUp}
-                onClick={() => {
-                  setMode('signup');
-                  setError(null);
-                  setInfoMessage(null);
-                }}
-                className={`flex-1 h-[38px] rounded-full text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
-                  isSignUp
-                    ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
-                    : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
-                }`}
-              >
-                Create account
-              </button>
-              <button
-                type="button"
-                aria-pressed={!isSignUp}
-                onClick={() => {
-                  setMode('signin');
-                  setError(null);
-                  setInfoMessage(null);
-                }}
-                className={`flex-1 h-[38px] rounded-full text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
-                  !isSignUp
-                    ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
-                    : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
-                }`}
-              >
-                Sign in
-              </button>
+      <main className="flex-1 flex items-start lg:items-center">
+        <div className="max-w-[1040px] w-full mx-auto px-5 sm:px-6 pt-8 sm:pt-12 pb-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          {/* Left column: Form */}
+          <div className="lg:col-span-5 w-full max-w-[420px] flex flex-col gap-6">
+            <div className="space-y-1.5">
+              <h1 className="text-[28px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
+                {isSignUp ? 'Create your account' : 'Welcome back'}
+              </h1>
+              <p className="text-[15px] text-[var(--color-muted)]">
+                {isSignUp
+                  ? 'Free for Sec 4 students. It takes a minute.'
+                  : 'Sign in to see your papers and readiness.'}
+              </p>
             </div>
 
             {/* Google Sign In */}
@@ -173,14 +132,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               type="button"
               onClick={handleGoogleSignIn}
               disabled={loadingGoogle || loadingEmail}
-              className="w-full h-[44px] px-5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-fg)] text-[15px] font-medium inline-flex items-center justify-center gap-2.5 hover:bg-[var(--color-hover)] disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+              className="w-full h-[46px] px-5 rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-fg)] text-[15px] font-medium inline-flex items-center justify-center gap-2.5 hover:bg-[var(--color-hover)] disabled:opacity-40 transition-colors duration-150 cursor-pointer"
             >
               {loadingGoogle ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
               ) : (
                 <span
                   aria-hidden="true"
-                  className="w-5 h-5 rounded-full border-[1.5px] border-current inline-flex items-center justify-center text-[12px] font-semibold leading-none"
+                  className="w-5 h-5 rounded-full border-[1.5px] border-current inline-flex items-center justify-center text-[11px] font-semibold leading-none"
                 >
                   G
                 </span>
@@ -195,7 +154,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             </div>
 
             <form onSubmit={handleEmailSubmit} className="flex flex-col gap-4" noValidate>
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="auth-email"
                   className="text-[13px] font-medium text-[var(--color-fg)]"
@@ -209,11 +168,11 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@school.edu.sg"
-                  className="tp-input"
+                  className="tm-input"
                 />
               </div>
 
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-1.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <label
                     htmlFor="auth-password"
@@ -226,9 +185,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       type="button"
                       disabled={loadingReset}
                       onClick={() => void handleForgotPassword()}
-                      className="text-[13px] font-medium text-[var(--color-accent-ink)] hover:underline underline-offset-[3px] disabled:opacity-50 cursor-pointer"
+                      className="text-[13px] font-medium text-[var(--color-fg)] underline underline-offset-[4px] decoration-[var(--color-line)] hover:decoration-[var(--color-fg)] disabled:opacity-50 cursor-pointer"
                     >
-                      {loadingReset ? 'Sending…' : 'Forgot password?'}
+                      {loadingReset ? 'Sending…' : 'Forgot it?'}
                     </button>
                   )}
                 </div>
@@ -239,7 +198,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   aria-describedby={isSignUp ? 'auth-pw-hint' : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="tp-input"
+                  className="tm-input"
                 />
                 {isSignUp && (
                   <span id="auth-pw-hint" className="text-[13px] text-[var(--color-muted)]">
@@ -251,7 +210,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               {error && (
                 <div
                   role="alert"
-                  className="px-3.5 py-2.5 rounded-[8px] bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] text-[13px] leading-relaxed"
+                  className="px-3.5 py-2.5 rounded-[8px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] text-[13px] leading-relaxed"
                 >
                   {error}
                 </div>
@@ -260,7 +219,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               {infoMessage && (
                 <div
                   role="status"
-                  className="px-3.5 py-2.5 rounded-[8px] bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] text-[13px] leading-relaxed"
+                  className="px-3.5 py-2.5 rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] text-[13px] leading-relaxed"
                 >
                   {infoMessage}
                 </div>
@@ -269,35 +228,93 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               <button
                 type="submit"
                 disabled={loadingEmail || loadingGoogle}
-                className="w-full h-[44px] mt-1 px-5 rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-85 disabled:opacity-40 transition-opacity duration-150 cursor-pointer"
+                className="w-full h-[46px] mt-1 px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-40 transition-opacity duration-150 cursor-pointer"
               >
                 {loadingEmail && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 <span>{isSignUp ? 'Create account' : 'Sign in'}</span>
               </button>
             </form>
+
+            <div className="space-y-2 text-[14px] text-[var(--color-muted)]">
+              <p>
+                {isSignUp ? 'Already have an account? ' : 'New to txtMaths? '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode(isSignUp ? 'signin' : 'signup');
+                    setError(null);
+                    setInfoMessage(null);
+                  }}
+                  className="font-semibold text-[var(--color-fg)] underline underline-offset-[4px] decoration-[var(--color-line)] hover:decoration-[var(--color-fg)] cursor-pointer"
+                >
+                  {isSignUp ? 'Sign in' : 'Create an account'}
+                </button>
+              </p>
+
+              {isSignUp && (
+                <p className="text-[12.5px] text-[var(--color-muted)]">
+                  By creating an account you agree to the{' '}
+                  <button
+                    type="button"
+                    onClick={() => setLegalModal('terms')}
+                    className="font-medium text-[var(--color-fg)] hover:underline underline-offset-[3px] cursor-pointer"
+                  >
+                    Terms
+                  </button>{' '}
+                  and{' '}
+                  <button
+                    type="button"
+                    onClick={() => setLegalModal('privacy')}
+                    className="font-medium text-[var(--color-fg)] hover:underline underline-offset-[3px] cursor-pointer"
+                  >
+                    Privacy Policy
+                  </button>
+                  .
+                </p>
+              )}
+            </div>
           </div>
 
-          {isSignUp && (
-            <p className="text-[13px] text-[var(--color-muted)] text-center">
-              By creating an account you agree to the{' '}
-              <button
-                type="button"
-                onClick={() => setLegalModal('terms')}
-                className="font-medium text-[var(--color-accent-ink)] hover:underline underline-offset-[3px] cursor-pointer"
-              >
-                Terms
-              </button>{' '}
-              and{' '}
-              <button
-                type="button"
-                onClick={() => setLegalModal('privacy')}
-                className="font-medium text-[var(--color-accent-ink)] hover:underline underline-offset-[3px] cursor-pointer"
-              >
-                Privacy Policy
-              </button>
-              .
-            </p>
-          )}
+          {/* Right column: Desktop preview panel */}
+          <div className="hidden lg:flex lg:col-span-7 justify-end">
+            <div className="w-full max-w-[490px] rounded-[16px] bg-[var(--color-sunk)] border border-[var(--color-line)]/70 p-9 space-y-8">
+              <p className="text-[13px] font-medium text-[var(--color-muted)]">
+                What a marked paper looks like
+              </p>
+
+              <div className="rounded-[12px] bg-[var(--color-surface)] border border-[var(--color-line)] p-6 tm-shadow-float -rotate-[1.5deg] space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[16px] font-semibold text-[var(--color-fg)]">
+                      WA3 Revision, A Maths
+                    </p>
+                    <p className="text-[13px] text-[var(--color-muted)] mt-0.5">
+                      Marked 16 Dec, 16 questions
+                    </p>
+                  </div>
+                  <span className="text-[26px] font-semibold tracking-[-0.02em] text-[var(--color-fg)] tabular-nums shrink-0 leading-none">
+                    37 / 42
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] text-[12px] font-medium">
+                    Logarithms strong
+                  </span>
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] text-[12px] font-medium">
+                    Binomial: 2 slips
+                  </span>
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-[8px] bg-[var(--color-taupe-soft)] text-[var(--color-taupe-ink)] text-[12px] font-medium">
+                    Worksheet
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-[14px] text-[var(--color-muted)] leading-relaxed max-w-[340px]">
+                Every lost mark comes with a reason, so you know exactly what to fix.
+              </p>
+            </div>
+          </div>
         </div>
       </main>
 
@@ -309,33 +326,33 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           aria-labelledby="auth-legal-title"
         >
           <div
-            className="fixed inset-0 bg-[var(--color-scrim)] tp-animate-fade"
+            className="fixed inset-0 bg-[var(--color-scrim)] tm-animate-fade"
             onClick={() => setLegalModal(null)}
           />
-          <div className="relative z-10 max-w-md w-full rounded-[12px] bg-[var(--color-surface)] tp-shadow-soft p-6 sm:p-7 space-y-4 tp-animate-fade">
+          <div className="relative z-10 max-w-md w-full rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] tm-shadow-float p-6 sm:p-7 space-y-4 tm-animate-fade">
             <div className="flex items-center justify-between gap-4">
-              <h2 id="auth-legal-title" className="text-[20px] font-semibold tracking-[-0.01em]">
+              <h2 id="auth-legal-title" className="text-[20px] font-semibold tracking-[-0.015em]">
                 {legalModal === 'privacy' ? 'Privacy Policy' : 'Terms of Use'}
               </h2>
               <button
                 type="button"
                 onClick={() => setLegalModal(null)}
                 aria-label="Close dialog"
-                className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[var(--color-muted)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
+                className="w-9 h-9 rounded-[8px] inline-flex items-center justify-center text-[var(--color-muted)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
               >
-                <X className="w-4 h-4" strokeWidth={1.5} />
+                <X className="w-4 h-4" strokeWidth={1.7} />
               </button>
             </div>
-            <p className="text-[15px] text-[var(--color-muted)] leading-relaxed">
+            <p className="text-[14px] text-[var(--color-muted)] leading-relaxed">
               {legalModal === 'privacy'
-                ? 'Your uploaded papers and marking history stay private to your account and are used solely to compute your readiness score and focus chapters.'
-                : 'txtPrepare supports Sec 4 students preparing for the 2027 SEC K310 and K341 syllabuses. Marking feedback is for practice and is not affiliated with SEAB.'}
+                ? 'Your uploaded papers and marking history stay private to your account and are used solely to compute your readiness score and weak chapters.'
+                : 'txtMaths supports Sec 4 students preparing for the 2027 SEC K310 and K341 syllabuses. Marking feedback is for practice and is not affiliated with SEAB.'}
             </p>
             <div className="pt-2 flex justify-end">
               <button
                 type="button"
                 onClick={() => setLegalModal(null)}
-                className="h-9 px-4 rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] text-[13px] font-medium hover:opacity-85 transition-opacity cursor-pointer"
+                className="h-9 px-4 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[13px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Close
               </button>
