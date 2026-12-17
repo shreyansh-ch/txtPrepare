@@ -1,25 +1,41 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Check, FileText, Upload, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  resendVerificationEmail,
-  type GradedPaper,
+  AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  Check,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  buildPageNotes,
+  classifyUploadFile,
+  formatBytesCompact,
+  isAcceptedUploadFile,
+  MAX_TITLE_LENGTH,
+  MAX_TOTAL_FILES,
+  prepareUploadFiles,
+  validateUploadLimits,
+  type GradePaperPayload,
+  type GradeStage,
   type MathSubject,
 } from '../../backend';
 
 interface UploadPageProps {
-  existingPapers: GradedPaper[];
-  emailVerified?: boolean;
-  userEmail?: string | null;
-  onRefreshVerification?: () => Promise<boolean>;
-  onSubmitPaper: (params: {
-    file: File;
-    subject: MathSubject;
-    contextNotes: string;
-    signal?: AbortSignal;
-  }) => Promise<void>;
+  onSubmitPaper: (payload: GradePaperPayload) => Promise<void>;
 }
 
-const MAX_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
+interface QueuedFile {
+  id: string;
+  file: File;
+}
+
+function makeFileId(file: File): string {
+  return `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 function detectSubjectFromFileName(fileName: string): MathSubject | null {
   const lower = fileName.toLowerCase();
@@ -48,60 +64,279 @@ function detectSubjectFromFileName(fileName: string): MathSubject | null {
   return null;
 }
 
-async function estimatePdfPageCount(file: File): Promise<number | null> {
-  try {
-    const buffer = await file.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    // Decode latin1 chunk safely for /Type /Page pattern detection
-    const chunkSize = 0x8000;
-    let text = '';
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-      text += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-    }
-    const matches = text.match(/\/Type\s*\/Page\b(?!s)/g);
-    if (matches && matches.length > 0 && matches.length <= 200) {
-      return matches.length;
-    }
-    return null;
-  } catch {
-    return null;
-  }
+function formatElapsed(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-export const UploadPage: React.FC<UploadPageProps> = ({
-  emailVerified = true,
-  userEmail = null,
-  onRefreshVerification,
-  onSubmitPaper,
+interface FileBucketProps {
+  id: string;
+  label: string;
+  required?: boolean;
+  description: string;
+  helperText?: string;
+  items: QueuedFile[];
+  onAddFiles: (files: FileList | File[]) => void;
+  onRemoveFile: (id: string) => void;
+  onMoveFile: (index: number, direction: -1 | 1) => void;
+  onReorderFiles: (fromIndex: number, toIndex: number) => void;
+}
+
+const FileBucket: React.FC<FileBucketProps> = ({
+  id,
+  label,
+  required = false,
+  description,
+  helperText,
+  items,
+  onAddFiles,
+  onRemoveFile,
+  onMoveFile,
+  onReorderFiles,
 }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (draggedIndex === null) {
+      setIsDraggingOver(true);
+    }
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingOver(false);
+    if (draggedIndex !== null) {
+      setDraggedIndex(null);
+      return;
+    }
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      onAddFiles(e.dataTransfer.files);
+    }
+  };
+
+  return (
+    <section aria-labelledby={`${id}-label`} className="space-y-2.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h2 id={`${id}-label`} className="text-[14px] font-medium text-[var(--color-fg)]">
+            {label}
+          </h2>
+          <span
+            className={`text-[11px] font-medium rounded-full px-2 py-0.5 ${
+              required
+                ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]'
+                : 'bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)]'
+            }`}
+          >
+            {required ? 'Required' : 'Optional'}
+          </span>
+        </div>
+        {items.length > 0 && (
+          <span className="text-[12px] text-[var(--color-muted)] tabular-nums">
+            {items.length} {items.length === 1 ? 'file' : 'files'}
+          </span>
+        )}
+      </div>
+
+      <input
+        ref={inputRef}
+        id={`${id}-input`}
+        type="file"
+        multiple
+        accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,application/pdf,image/png,image/jpeg,image/webp,image/heic,image/heif"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files && e.target.files.length > 0) {
+            onAddFiles(e.target.files);
+          }
+          e.target.value = '';
+        }}
+      />
+
+      <div
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`rounded-[14px] border-[1.5px] border-dashed transition-colors ${
+          isDraggingOver
+            ? 'border-[var(--color-accent-ink)] bg-[var(--color-accent-soft)]/35'
+            : 'border-[var(--color-sand)]/70 bg-[var(--color-surface)] hover:border-[var(--color-accent-ink)]/60'
+        }`}
+      >
+        <div
+          onClick={() => inputRef.current?.click()}
+          className={`px-5 ${items.length > 0 ? 'py-4' : 'py-6'} flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span
+              className="w-9 h-9 rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <Upload className="w-4 h-4" strokeWidth={1.6} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[14px] font-medium text-[var(--color-fg)] leading-snug">
+                {description}
+              </p>
+              <p className="text-[12px] text-[var(--color-muted)] mt-0.5">
+                Drag and drop or choose PDF, PNG, JPEG, WEBP, or HEIC files
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              inputRef.current?.click();
+            }}
+            className="self-start sm:self-center shrink-0 inline-flex items-center justify-center rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] px-4 min-h-[36px] text-[13px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer"
+          >
+            {items.length > 0 ? 'Add more' : 'Choose files'}
+          </button>
+        </div>
+
+        {items.length > 0 && (
+          <ul
+            aria-label={`${label} files`}
+            className="border-t border-[var(--color-line)] divide-y divide-[var(--color-line)]"
+          >
+            {items.map((item, idx) => {
+              const kind = classifyUploadFile(item.file);
+              const accepted = isAcceptedUploadFile(item.file);
+
+              return (
+                <li
+                  key={item.id}
+                  draggable
+                  onDragStart={() => setDraggedIndex(idx)}
+                  onDragEnd={() => setDraggedIndex(null)}
+                  onDragOver={(e) => {
+                    if (draggedIndex !== null) {
+                      e.preventDefault();
+                    }
+                  }}
+                  onDrop={(e) => {
+                    if (draggedIndex !== null && draggedIndex !== idx) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onReorderFiles(draggedIndex, idx);
+                    }
+                    setDraggedIndex(null);
+                  }}
+                  className="px-4 py-2.5 flex items-center justify-between gap-3 bg-[var(--color-surface)] first:rounded-none last:rounded-b-[12px]"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <span
+                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                        !accepted
+                          ? 'bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)]'
+                          : 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {!accepted ? (
+                        <AlertCircle className="w-4 h-4" strokeWidth={1.7} />
+                      ) : kind === 'pdf' ? (
+                        <FileText className="w-4 h-4" strokeWidth={1.6} />
+                      ) : (
+                        <ImageIcon className="w-4 h-4" strokeWidth={1.6} />
+                      )}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13.5px] font-medium text-[var(--color-fg)] truncate leading-snug">
+                        {item.file.name}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[var(--color-muted)]">
+                        <span className="tabular-nums">{formatBytesCompact(item.file.size)}</span>
+                        {!accepted && (
+                          <span className="font-medium text-[var(--color-warning-ink)]">
+                            This file will be skipped
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {items.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onMoveFile(idx, -1)}
+                          disabled={idx === 0}
+                          aria-label={`Move ${item.file.name} up`}
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" strokeWidth={1.8} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onMoveFile(idx, 1)}
+                          disabled={idx === items.length - 1}
+                          aria-label={`Move ${item.file.name} down`}
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" strokeWidth={1.8} />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onRemoveFile(item.id)}
+                      aria-label={`Remove ${item.file.name}`}
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-danger-ink)] hover:bg-[var(--color-danger-soft)]/70 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" strokeWidth={1.8} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {helperText && <p className="text-[12px] text-[var(--color-muted)]">{helperText}</p>}
+    </section>
+  );
+};
+
+export const UploadPage: React.FC<UploadPageProps> = ({ onSubmitPaper }) => {
   const abortRef = useRef<AbortController | null>(null);
+  const manualSubjectRef = useRef(false);
 
-  const [file, setFile] = useState<File | null>(null);
-  const [pageCount, setPageCount] = useState<number | null>(null);
+  const [worksheetItems, setWorksheetItems] = useState<QueuedFile[]>([]);
+  const [workingItems, setWorkingItems] = useState<QueuedFile[]>([]);
+  const [answerItems, setAnswerItems] = useState<QueuedFile[]>([]);
+  const [paperTitle, setPaperTitle] = useState('');
   const [subject, setSubject] = useState<MathSubject>('A Maths');
-  const [contextNotes, setContextNotes] = useState('');
-  const [isDragging, setIsDragging] = useState(false);
 
-  const [isMarking, setIsMarking] = useState(false);
-  const [activeStepIndex, setActiveStepIndex] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [stage, setStage] = useState<GradeStage>('preparing');
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [resendingVerification, setResendingVerification] = useState(false);
-  const [checkingVerification, setCheckingVerification] = useState(false);
-  const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isMarking) return;
-    setActiveStepIndex(1);
-
-    const t1 = window.setTimeout(() => setActiveStepIndex(2), 4500);
-    const t2 = window.setTimeout(() => setActiveStepIndex(3), 12000);
-
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [isMarking]);
+    if (!isSubmitting) {
+      setElapsedSeconds(0);
+      return;
+    }
+    const intervalId = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [isSubmitting]);
 
   useEffect(() => {
     return () => {
@@ -109,76 +344,152 @@ export const UploadPage: React.FC<UploadPageProps> = ({
     };
   }, []);
 
-  const handleSelectFile = async (selected: File | null) => {
+  const allRawFiles = useMemo(
+    () => [
+      ...worksheetItems.map((i) => i.file),
+      ...workingItems.map((i) => i.file),
+      ...answerItems.map((i) => i.file),
+    ],
+    [worksheetItems, workingItems, answerItems]
+  );
+
+  const totalFilesCount = allRawFiles.length;
+  const totalRawBytes = useMemo(
+    () => allRawFiles.reduce((sum, f) => sum + f.size, 0),
+    [allRawFiles]
+  );
+
+  const addToBucket = (
+    setter: React.Dispatch<React.SetStateAction<QueuedFile[]>>,
+    incoming: FileList | File[],
+    allowAutoDetectSubject = false
+  ) => {
     setError(null);
-    if (!selected) return;
+    const list = Array.from(incoming);
+    if (list.length === 0) return;
 
-    const isPdf =
-      selected.type === 'application/pdf' || selected.name.toLowerCase().endsWith('.pdf');
-    if (!isPdf) {
-      setError('Please upload a PDF file. Handwritten scans and iPad exports as PDF both work.');
-      return;
-    }
-    if (selected.size > MAX_FILE_BYTES) {
-      setError('File exceeds the 25 MB limit. Please compress or split the PDF and try again.');
-      return;
-    }
-
-    setFile(selected);
-    const detected = detectSubjectFromFileName(selected.name);
-    if (detected) {
-      setSubject(detected);
+    if (allowAutoDetectSubject && !manualSubjectRef.current) {
+      for (const f of list) {
+        const detected = detectSubjectFromFileName(f.name);
+        if (detected) {
+          setSubject(detected);
+          break;
+        }
+      }
     }
 
-    const pages = await estimatePdfPageCount(selected);
-    setPageCount(pages);
+    setter((prev) => [...prev, ...list.map((file) => ({ id: makeFileId(file), file }))]);
   };
 
-  const handleClearFile = () => {
-    setFile(null);
-    setPageCount(null);
+  const removeFromBucket = (
+    setter: React.Dispatch<React.SetStateAction<QueuedFile[]>>,
+    id: string
+  ) => {
     setError(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+    setter((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
+  const moveInBucket = (
+    setter: React.Dispatch<React.SetStateAction<QueuedFile[]>>,
+    index: number,
+    direction: -1 | 1
+  ) => {
+    setter((prev) => {
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(nextIndex, 0, moved);
+      return copy;
+    });
   };
 
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const dropped = e.dataTransfer.files?.[0] ?? null;
-    void handleSelectFile(dropped);
+  const reorderInBucket = (
+    setter: React.Dispatch<React.SetStateAction<QueuedFile[]>>,
+    fromIndex: number,
+    toIndex: number
+  ) => {
+    setter((prev) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.length ||
+        toIndex >= prev.length ||
+        fromIndex === toIndex
+      ) {
+        return prev;
+      }
+      const copy = [...prev];
+      const [moved] = copy.splice(fromIndex, 1);
+      copy.splice(toIndex, 0, moved);
+      return copy;
+    });
   };
 
   const handleStartMarking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file || isMarking) return;
+    if (worksheetItems.length === 0 || isSubmitting) return;
 
     setError(null);
-    setIsMarking(true);
+
+    if (totalFilesCount > MAX_TOTAL_FILES) {
+      setError(
+        `Too many files (${totalFilesCount} selected). The maximum is ${MAX_TOTAL_FILES} files in total — please remove some photos or combine pages into a PDF.`
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+    setStage('preparing');
+    setElapsedSeconds(0);
+
     const controller = new AbortController();
     abortRef.current = controller;
 
     try {
+      const [preparedWorksheet, preparedWorking, preparedAnswers] = await Promise.all([
+        prepareUploadFiles(worksheetItems.map((i) => i.file)),
+        prepareUploadFiles(workingItems.map((i) => i.file)),
+        prepareUploadFiles(answerItems.map((i) => i.file)),
+      ]);
+
+      if (controller.signal.aborted) {
+        setIsSubmitting(false);
+        return;
+      }
+
+      const validation = validateUploadLimits([
+        ...preparedWorksheet,
+        ...preparedWorking,
+        ...preparedAnswers,
+      ]);
+      if (!validation.valid) {
+        setError(validation.error);
+        setIsSubmitting(false);
+        return;
+      }
+
+      const pageNotes = buildPageNotes({
+        worksheet: preparedWorksheet,
+        working: preparedWorking,
+        answers: preparedAnswers,
+      });
+
+      const trimmedTitle = paperTitle.trim().slice(0, MAX_TITLE_LENGTH);
+
       await onSubmitPaper({
-        file,
+        worksheet: preparedWorksheet,
+        working: preparedWorking,
+        answers: preparedAnswers,
         subject,
-        contextNotes: contextNotes.trim(),
+        title: trimmedTitle || undefined,
+        pageNotes,
         signal: controller.signal,
+        onStageChange: (nextStage) => setStage(nextStage),
       });
     } catch (err: unknown) {
-      if ((err as { name?: string })?.name === 'AbortError') {
-        setIsMarking(false);
+      if ((err as { name?: string })?.name === 'AbortError' || controller.signal.aborted) {
+        setIsSubmitting(false);
         return;
       }
       setError(
@@ -186,7 +497,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           ? err.message
           : 'Unable to mark this paper right now. Please try again.'
       );
-      setIsMarking(false);
+      setIsSubmitting(false);
     } finally {
       abortRef.current = null;
     }
@@ -195,60 +506,52 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   const handleCancelMarking = () => {
     abortRef.current?.abort();
     abortRef.current = null;
-    setIsMarking(false);
+    setIsSubmitting(false);
   };
 
-  const handleResendVerification = async () => {
-    setResendingVerification(true);
-    setVerificationStatus(null);
-    try {
-      await resendVerificationEmail();
-      setVerificationStatus(
-        userEmail
-          ? `Verification link sent to ${userEmail}. Check your inbox and spam folder, then click "I've verified my email".`
-          : 'Verification link sent. Check your inbox and spam folder, then click "I\'ve verified my email".'
-      );
-    } catch (err: unknown) {
-      setVerificationStatus(
-        err instanceof Error ? err.message : 'Unable to send verification email right now.'
-      );
-    } finally {
-      setResendingVerification(false);
-    }
-  };
+  const stageHeadline =
+    stage === 'preparing'
+      ? 'Preparing your photos for upload…'
+      : stage === 'waking'
+        ? 'Waking up the marking server…'
+        : stage === 'retrying'
+          ? 'Connection dropped — waking up the server to retry…'
+          : 'Marking your paper… this can take up to 2 minutes';
 
-  const handleCheckVerification = async () => {
-    if (!onRefreshVerification) return;
-    setCheckingVerification(true);
-    setVerificationStatus(null);
-    try {
-      const verified = await onRefreshVerification();
-      if (verified) {
-        setError(null);
-        setVerificationStatus(null);
-      } else {
-        setVerificationStatus(
-          'Your email is not verified yet. Open the verification link in your inbox (or spam folder) and try again.'
-        );
-      }
-    } catch (err: unknown) {
-      setVerificationStatus(
-        err instanceof Error ? err.message : 'Could not refresh verification status.'
-      );
-    } finally {
-      setCheckingVerification(false);
-    }
-  };
+  const activeStepIndex =
+    stage === 'preparing'
+      ? 0
+      : stage === 'waking' || stage === 'retrying'
+        ? 1
+        : elapsedSeconds < 45
+          ? 2
+          : 3;
 
-  const markingSteps = [
-    pageCount ? `Read ${pageCount} pages` : 'Read paper pages',
-    'Matching questions to the mark scheme',
-    'Marking each answer',
-    'Updating your readiness',
+  const progressSteps = [
+    'Optimising photos and checking upload limits',
+    'Waking up the marking server',
+    'Uploading your files and checking each step against SEAB marking',
+    'Finalising marks and updating your readiness',
   ];
 
-  const progressPercent = [18, 42, 72, 92][activeStepIndex] ?? 42;
-  const formattedSizeMB = file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : '';
+  const progressPercent =
+    stage === 'preparing'
+      ? 12
+      : stage === 'waking'
+        ? Math.min(35, 18 + Math.round((elapsedSeconds / 90) * 17))
+        : stage === 'retrying'
+          ? 35
+          : Math.min(94, 40 + Math.round((elapsedSeconds / 120) * 54));
+
+  const previewNotes = useMemo(
+    () =>
+      buildPageNotes({
+        worksheet: worksheetItems.map((i) => i.file),
+        working: workingItems.map((i) => i.file),
+        answers: answerItems.map((i) => i.file),
+      }),
+    [worksheetItems, workingItems, answerItems]
+  );
 
   return (
     <div className="max-w-[680px] mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-16">
@@ -257,32 +560,37 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           Upload a paper
         </h1>
         <p className="mt-1.5 text-[15px] text-[var(--color-muted)]">
-          One E-Math or A-Math paper per PDF. Every question is marked to the SEAB standard.
+          Upload a worksheet or exam paper as PDFs or photos. Add separate working or an answer key if you have them.
         </p>
       </div>
 
-      {isMarking && file ? (
-        /* State 3: Marking in progress */
+      {isSubmitting ? (
         <div
           className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-7"
           role="status"
           aria-live="polite"
         >
-          <div className="flex items-center gap-3.5">
-            <span
-              className="w-11 h-11 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] flex items-center justify-center shrink-0"
-              aria-hidden="true"
-            >
-              <FileText className="w-5 h-5" strokeWidth={1.6} />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[var(--color-fg)]">
-                Marking your paper
-              </h2>
-              <p className="text-[13px] text-[var(--color-muted)] truncate mt-0.5">
-                {file.name}
-              </p>
+          <div className="flex items-start justify-between gap-3.5">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <span
+                className="w-11 h-11 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] flex items-center justify-center shrink-0"
+                aria-hidden="true"
+              >
+                <Loader2 className="w-5 h-5 animate-spin" strokeWidth={1.7} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-[17px] sm:text-[18px] font-semibold tracking-[-0.015em] text-[var(--color-fg)] leading-snug">
+                  {stageHeadline}
+                </h2>
+                {previewNotes && (
+                  <p className="text-[13px] text-[var(--color-muted)] mt-0.5">{previewNotes}</p>
+                )}
+              </div>
             </div>
+
+            <span className="shrink-0 font-mono text-[12px] text-[var(--color-muted)] tabular-nums pt-1">
+              {formatElapsed(elapsedSeconds)}
+            </span>
           </div>
 
           <div className="mt-6 h-1.5 w-full rounded-full bg-[var(--color-sand-soft)] overflow-hidden">
@@ -293,12 +601,12 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           </div>
 
           <ol className="mt-6 space-y-3.5">
-            {markingSteps.map((stepLabel, idx) => {
+            {progressSteps.map((stepLabel, idx) => {
               const isDone = idx < activeStepIndex;
               const isCurrent = idx === activeStepIndex;
 
               return (
-                <li key={stepLabel} className="flex items-center gap-3">
+                <li key={idx} className="flex items-center gap-3">
                   {isDone ? (
                     <span className="w-5 h-5 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] flex items-center justify-center shrink-0">
                       <Check className="w-3 h-3" strokeWidth={2.2} />
@@ -315,8 +623,8 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                       isCurrent
                         ? 'font-medium text-[var(--color-fg)]'
                         : isDone
-                        ? 'text-[var(--color-fg)]'
-                        : 'text-[var(--color-muted)]'
+                          ? 'text-[var(--color-fg)]'
+                          : 'text-[var(--color-muted)]'
                     }`}
                   >
                     {stepLabel}
@@ -326,18 +634,17 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             })}
           </ol>
 
-          {contextNotes.trim() && (
-            <div className="mt-6 rounded-[8px] bg-[var(--color-bg)] px-4 py-3">
-              <p className="text-[12px] text-[var(--color-muted)]">Your notes</p>
-              <p className="text-[14px] text-[var(--color-fg)] mt-1 whitespace-pre-wrap">
-                {contextNotes.trim()}
-              </p>
-            </div>
-          )}
+          <div className="mt-6 rounded-[8px] bg-[var(--color-bg)] px-4 py-3 text-[13px] text-[var(--color-muted)] leading-relaxed">
+            {stage === 'waking'
+              ? 'The server sleeps when idle — checking readiness every 5 seconds (up to 90 seconds) before uploading.'
+              : stage === 'retrying'
+                ? 'Waiting 10 seconds and checking server health before retrying your upload automatically.'
+                : 'Marking your paper… this can take up to 2 minutes. Keep this tab open until it finishes.'}
+          </div>
 
           <div className="mt-6 pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-[13px] text-[var(--color-muted)]">
-              Your dashboard updates when marking finishes.
+              Your dashboard updates automatically when marking finishes.
             </p>
             <button
               type="button"
@@ -349,92 +656,81 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           </div>
         </div>
       ) : (
-        /* State 1 (Empty) & State 2 (File selected) */
         <form onSubmit={handleStartMarking} className="space-y-6">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/pdf,.pdf"
-            className="hidden"
-            onChange={(e) => void handleSelectFile(e.target.files?.[0] ?? null)}
+          {/* 1. Worksheet or exam paper (required) */}
+          <FileBucket
+            id="upload-worksheet"
+            label="Worksheet or exam paper"
+            required
+            description="Add the question paper or worksheet"
+            items={worksheetItems}
+            onAddFiles={(files) => addToBucket(setWorksheetItems, files, true)}
+            onRemoveFile={(id) => removeFromBucket(setWorksheetItems, id)}
+            onMoveFile={(idx, dir) => moveInBucket(setWorksheetItems, idx, dir)}
+            onReorderFiles={(from, to) => reorderInBucket(setWorksheetItems, from, to)}
           />
 
-          {!file ? (
-            <div
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`rounded-[16px] border-[1.5px] border-dashed px-6 py-11 sm:py-12 text-center transition-colors cursor-pointer ${
-                isDragging
-                  ? 'border-[var(--color-accent-ink)] bg-[var(--color-accent-soft)]/35'
-                  : 'border-[var(--color-sand)]/70 bg-[var(--color-surface)] hover:border-[var(--color-accent-ink)]/70'
-              }`}
-            >
-              <span
-                className="mx-auto w-11 h-11 rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] flex items-center justify-center"
-                aria-hidden="true"
+          {/* 2. Your working (optional) */}
+          <FileBucket
+            id="upload-working"
+            label="Your working"
+            description="Add separate pages of handwritten working"
+            helperText="Useful if you wrote your answers on foolscap paper instead of on the worksheet."
+            items={workingItems}
+            onAddFiles={(files) => addToBucket(setWorkingItems, files)}
+            onRemoveFile={(id) => removeFromBucket(setWorkingItems, id)}
+            onMoveFile={(idx, dir) => moveInBucket(setWorkingItems, idx, dir)}
+            onReorderFiles={(from, to) => reorderInBucket(setWorkingItems, from, to)}
+          />
+
+          {/* 3. Answer key (optional) */}
+          <FileBucket
+            id="upload-answers"
+            label="Answer key"
+            description="Add the answer key or worked solutions"
+            helperText="Skip this if the answers are already at the back of the worksheet."
+            items={answerItems}
+            onAddFiles={(files) => addToBucket(setAnswerItems, files)}
+            onRemoveFile={(id) => removeFromBucket(setAnswerItems, id)}
+            onMoveFile={(idx, dir) => moveInBucket(setAnswerItems, idx, dir)}
+            onReorderFiles={(from, to) => reorderInBucket(setAnswerItems, from, to)}
+          />
+
+          {/* 4. Paper name (optional, max 120 chars) */}
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <label
+                htmlFor="paper-name-input"
+                className="text-[14px] font-medium text-[var(--color-fg)]"
               >
-                <Upload className="w-5 h-5" strokeWidth={1.6} />
+                Paper name
+              </label>
+              <span className="text-[11px] text-[var(--color-muted)] tabular-nums">
+                {paperTitle.length} / {MAX_TITLE_LENGTH}
               </span>
-
-              <p className="mt-4 text-[16px] font-medium text-[var(--color-fg)]">
-                Drop your paper PDF here
-              </p>
-              <p className="mt-1 text-[13px] text-[var(--color-muted)]">
-                Handwritten scans and iPad exports, up to 25 MB
-              </p>
-
-              <div className="mt-5">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    fileInputRef.current?.click();
-                  }}
-                  className="inline-flex items-center justify-center rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] px-5 min-h-[42px] text-[14px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer"
-                >
-                  Choose file
-                </button>
-              </div>
             </div>
-          ) : (
-            <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] px-5 py-4 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span
-                  className="w-11 h-11 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] flex items-center justify-center shrink-0"
-                  aria-hidden="true"
-                >
-                  <FileText className="w-5 h-5" strokeWidth={1.6} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[15px] font-medium text-[var(--color-fg)] break-all leading-snug">
-                    {file.name}
-                  </p>
-                  <p className="text-[13px] text-[var(--color-muted)] mt-0.5 tabular-nums">
-                    {formattedSizeMB}
-                    {pageCount ? ` · ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}` : ' · PDF'}
-                  </p>
-                </div>
-              </div>
+            <input
+              id="paper-name-input"
+              type="text"
+              maxLength={MAX_TITLE_LENGTH}
+              value={paperTitle}
+              onChange={(e) => setPaperTitle(e.target.value)}
+              placeholder="e.g. Evergreen Sec 3 WA3 Revision"
+              className="w-full rounded-[10px] border border-[var(--color-line)] bg-[var(--color-surface)] px-3.5 min-h-[44px] text-[14px] text-[var(--color-fg)] placeholder:text-[var(--color-muted)]/70 focus:outline-none focus:border-[var(--color-accent-ink)] transition-colors"
+            />
+            <p className="text-[12px] text-[var(--color-muted)]">
+              Leave blank to use the printed title.
+            </p>
+          </div>
 
-              <button
-                type="button"
-                onClick={handleClearFile}
-                aria-label="Remove selected file"
-                className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" strokeWidth={1.75} />
-              </button>
-            </div>
-          )}
-
-          {/* Subject Selection Chips (auto-detected from filename when possible, always adjustable) */}
+          {/* 5. Subject Selection Chips */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-[13px] font-medium text-[var(--color-fg)]">
-              Syllabus
-            </span>
-            <div className="inline-flex items-center gap-2" role="radiogroup" aria-label="Paper subject">
+            <span className="text-[14px] font-medium text-[var(--color-fg)]">Subject</span>
+            <div
+              className="inline-flex items-center gap-2"
+              role="radiogroup"
+              aria-label="Paper subject"
+            >
               {(
                 [
                   { value: 'E Maths', code: 'K310', label: 'E-Math' },
@@ -448,7 +744,10 @@ export const UploadPage: React.FC<UploadPageProps> = ({
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setSubject(option.value)}
+                    onClick={() => {
+                      manualSubjectRef.current = true;
+                      setSubject(option.value);
+                    }}
                     className={`inline-flex items-center gap-1.5 rounded-full px-3.5 min-h-[36px] text-[13px] font-medium transition-colors cursor-pointer ${
                       selected
                         ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]'
@@ -463,61 +762,30 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             </div>
           </div>
 
-          {/* Optional Notes */}
-          <div>
-            <label
-              htmlFor="upload-notes"
-              className="block text-[13px] font-medium text-[var(--color-fg)] mb-2"
-            >
-              Notes <span className="font-normal text-[var(--color-muted)]">(optional)</span>
-            </label>
-            <textarea
-              id="upload-notes"
-              value={contextNotes}
-              onChange={(e) => setContextNotes(e.target.value)}
-              rows={3}
-              placeholder="e.g. Mark Paper 2 only, skipped Q11"
-              className="tp-input"
-            />
+          {/* Upload limits summary */}
+          <div className="rounded-[10px] bg-[var(--color-surface)] border border-[var(--color-line)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--color-muted)]">
+            <span>
+              Photos (PNG, JPEG, WEBP) are resized automatically before upload. Max 14 MB total, up to 30 files.
+            </span>
+            {totalFilesCount > 0 && (
+              <span
+                className={`font-mono tabular-nums ${
+                  totalFilesCount > MAX_TOTAL_FILES
+                    ? 'text-[var(--color-danger-ink)] font-medium'
+                    : 'text-[var(--color-fg)]'
+                }`}
+              >
+                {totalFilesCount} / {MAX_TOTAL_FILES} files · {formatBytesCompact(totalRawBytes)}
+              </span>
+            )}
           </div>
 
-          {(error || !emailVerified) && (
+          {error && (
             <div
               role="alert"
-              className="rounded-[8px] bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] px-4 py-3 text-[13px] space-y-2.5"
+              className="rounded-[8px] bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] px-4 py-3 text-[13px] leading-relaxed"
             >
-              <p>
-                {error ||
-                  `Please verify ${userEmail ? userEmail : 'your email address'} (or sign in with Google) before saving marked papers.`}
-              </p>
-
-              {!emailVerified && (
-                <>
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleResendVerification()}
-                      disabled={resendingVerification || checkingVerification}
-                      className="rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] px-3.5 min-h-[34px] text-[12px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] disabled:opacity-50 transition-colors cursor-pointer"
-                    >
-                      {resendingVerification ? 'Sending link…' : 'Resend verification email'}
-                    </button>
-                    {onRefreshVerification && (
-                      <button
-                        type="button"
-                        onClick={() => void handleCheckVerification()}
-                        disabled={checkingVerification || resendingVerification}
-                        className="rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] px-3.5 min-h-[34px] text-[12px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
-                      >
-                        {checkingVerification ? 'Checking…' : "I've verified my email"}
-                      </button>
-                    )}
-                  </div>
-                  {verificationStatus && (
-                    <p className="text-[12px] text-[var(--color-fg)]">{verificationStatus}</p>
-                  )}
-                </>
-              )}
+              {error}
             </div>
           )}
 
@@ -525,7 +793,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
           <div className="flex justify-end pt-1">
             <button
               type="submit"
-              disabled={!file}
+              disabled={worksheetItems.length === 0}
               className="w-full sm:w-auto inline-flex items-center justify-center rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] px-6 min-h-[46px] sm:min-h-[42px] text-[14px] font-medium hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Mark my paper

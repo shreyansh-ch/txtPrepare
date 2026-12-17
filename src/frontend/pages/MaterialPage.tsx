@@ -3,12 +3,14 @@ import { ChevronDown } from 'lucide-react';
 import {
   getFocusChapterNames,
   SEC_SYLLABUS,
-  type GradedPaper,
+  type Paper,
   type SubjectCode,
+  type WeakChapterStat,
 } from '../../backend';
 
 interface MaterialPageProps {
-  papers: GradedPaper[];
+  papers: Paper[];
+  weakChapters?: ReadonlyArray<WeakChapterStat>;
   initialChapterKey?: string | null;
   onConsumedInitialChapter?: () => void;
 }
@@ -17,6 +19,7 @@ type MaterialFilter = 'all' | SubjectCode;
 
 export const MaterialPage: React.FC<MaterialPageProps> = ({
   papers,
+  weakChapters = [],
   initialChapterKey,
   onConsumedInitialChapter,
 }) => {
@@ -50,7 +53,10 @@ export const MaterialPage: React.FC<MaterialPageProps> = ({
     return () => window.cancelAnimationFrame(frame);
   }, [initialChapterKey, onConsumedInitialChapter]);
 
-  const focusChapters = useMemo(() => getFocusChapterNames(papers), [papers]);
+  const focusChapters = useMemo(
+    () => getFocusChapterNames(papers, weakChapters),
+    [papers, weakChapters]
+  );
 
   const visibleGroups = useMemo(
     () =>

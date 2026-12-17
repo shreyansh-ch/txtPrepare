@@ -10,15 +10,40 @@ import {
 } from 'firebase/auth';
 import { auth, googleAuthProvider } from './firebase';
 import {
-  buildLongitudinalMemory,
-  buildPaperSignature,
-  calculateReadinessMetrics,
+  calculateAveragePaperPercentage,
+  countQuestionsForReview,
+  deriveWeakChaptersFromPaper,
   filterPapersBySubject,
+  formatMarksFraction,
+  getPaperPercentage,
+  getReadinessBandLabel,
   inferPaperMetadata,
   normalizeMathSubject,
-  sanitizeGradedPaperPayload,
-  sanitizeOverallFeedbackPayload,
+  paperNeedsChecking,
+  questionNeedsChecking,
 } from './analytics';
+import {
+  API_BASE_URL,
+  ApiError,
+  deletePaperApi,
+  fetchPaperByIdApi,
+  fetchPapersApi,
+  fetchStatsApi,
+  gradePaperApi,
+  updatePaperTitleApi,
+} from './apiClient';
+import {
+  buildPageNotes,
+  classifyUploadFile,
+  formatBytesCompact,
+  isAcceptedUploadFile,
+  MAX_FILE_BYTES,
+  MAX_TITLE_LENGTH,
+  MAX_TOTAL_BYTES,
+  MAX_TOTAL_FILES,
+  prepareUploadFiles,
+  validateUploadLimits,
+} from './uploadHelpers';
 import {
   getFocusChapterNames,
   getSubjectCode,
@@ -27,45 +52,53 @@ import {
   SEC_SYLLABUS,
 } from './syllabus';
 import {
-  deleteGradedPaper,
-  fetchCachedOverallFeedback,
   fetchUserProfile,
   getLocalCachedName,
-  saveCachedOverallFeedback,
-  saveGradedPaper,
   saveUserProfile,
   setLocalCachedName,
-  subscribeGradedPapers,
 } from './store';
-import { SEED_OVERALL_FEEDBACK, SEED_PAPERS } from './seedData';
 import type {
   AuthUserSession,
-  DashboardAnalytics,
-  GradedPaper,
-  MathSubject,
-  OverallFeedback,
+  GradePaperPayload,
+  Paper,
+  StatsResponse,
   SubjectFilter,
 } from './types';
 
 export * from './types';
 export type { SubjectCode, SyllabusChapter, SyllabusSubjectGroup } from './syllabus';
 export {
-  buildLongitudinalMemory,
-  buildPaperSignature,
-  calculateReadinessMetrics,
+  API_BASE_URL,
+  ApiError,
+  buildPageNotes,
+  calculateAveragePaperPercentage,
+  classifyUploadFile,
+  countQuestionsForReview,
+  deriveWeakChaptersFromPaper,
   filterPapersBySubject,
+  formatBytesCompact,
+  formatMarksFraction,
   getFocusChapterNames,
+  getPaperPercentage,
+  getReadinessBandLabel,
   getSubjectCode,
   getSubjectShortLabel,
   inferPaperMetadata,
+  isAcceptedUploadFile,
   matchCanonicalChapter,
+  MAX_FILE_BYTES,
+  MAX_TITLE_LENGTH,
+  MAX_TOTAL_BYTES,
+  MAX_TOTAL_FILES,
   normalizeMathSubject,
+  paperNeedsChecking,
+  prepareUploadFiles,
+  questionNeedsChecking,
   SEC_SYLLABUS,
-  SEED_OVERALL_FEEDBACK,
-  SEED_PAPERS,
+  validateUploadLimits,
 };
 
-// --- Authentication & Profile Facade ---
+// --- Authentication & Profile Facade (Firebase Auth + Firestore users/{uid}) ---
 
 export function subscribeAuthSession(
   onChange: (session: AuthUserSession | null) => void
@@ -197,7 +230,6 @@ export async function refreshAuthSession(): Promise<AuthUserSession | null> {
   const currentUser = auth.currentUser;
   if (!currentUser) return null;
   await currentUser.reload();
-  // Force ID token refresh so Firestore security rules immediately see email_verified == true
   await currentUser.getIdToken(true);
   const refreshed = auth.currentUser;
   if (!refreshed) return null;
@@ -249,210 +281,35 @@ export async function saveUserDisplayName(
   return cleaned;
 }
 
-// --- Core Exam Grader & Analytics Backend API ---
+// --- External REST API Facade (https://txtprepare-v2-server.onrender.com) ---
 
-export function subscribeUserGradedPapers(
-  userId: string,
-  onData: (papers: GradedPaper[]) => void,
-  onError: (err: Error) => void
-): () => void {
-  return subscribeGradedPapers(userId, onData, onError);
+export async function listUserPapers(signal?: AbortSignal): Promise<Paper[]> {
+  return fetchPapersApi(signal);
 }
 
-export async function uploadAndGradePaper(params: {
-  file: File;
-  subject: MathSubject;
-  contextNotes?: string;
-  userId?: string;
-  emailVerified?: boolean;
-  existingPapers: GradedPaper[];
-  previewMode?: boolean;
-  signal?: AbortSignal;
-}): Promise<GradedPaper> {
-  const {
-    file,
-    subject,
-    contextNotes = '',
-    userId,
-    emailVerified,
-    existingPapers,
-    previewMode,
-    signal,
-  } = params;
-
-  const safeSubject = normalizeMathSubject(subject);
-  const longitudinalMemory = buildLongitudinalMemory(existingPapers, safeSubject);
-
-  const formData = new FormData();
-  formData.append('paper', file);
-  formData.append('subject', safeSubject);
-  formData.append('contextNotes', contextNotes.trim());
-  formData.append('longitudinalMemory', JSON.stringify(longitudinalMemory));
-
-  const response = await fetch('/api/grade', {
-    method: 'POST',
-    body: formData,
-    signal,
-  });
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (typeof data.error === 'string' && data.error.trim()) {
-      throw new Error(data.error);
-    }
-    if (response.status === 404) {
-      throw new Error(
-        'The grading server (/api/grade) is not reachable on this URL. Reload the app or make sure the Node backend server is running.'
-      );
-    }
-    throw new Error(`Grading failed with status ${response.status}.`);
-  }
-
-  if (previewMode) {
-    const sanitized = sanitizeGradedPaperPayload(
-      { ...data, subject: safeSubject, fileName: file.name, contextNotes: contextNotes.trim() },
-      'preview_student'
-    );
-    return {
-      id: `preview_${Date.now()}`,
-      ...sanitized,
-      createdAt: new Date().toISOString(),
-    };
-  }
-
-  if (!userId) {
-    throw new Error('You must be signed in to save graded papers.');
-  }
-
-  let isVerified = Boolean(emailVerified);
-  if (!isVerified && auth.currentUser) {
-    try {
-      await auth.currentUser.reload();
-      await auth.currentUser.getIdToken(true);
-      isVerified = Boolean(auth.currentUser.emailVerified);
-    } catch {
-      // Fall through to verification error message
-    }
-  }
-  if (!isVerified) {
-    throw new Error(
-      'Please verify your email address (or sign in with Google) before saving marked papers.'
-    );
-  }
-
-  return saveGradedPaper(userId, {
-    ...data,
-    subject: safeSubject,
-    fileName: file.name,
-    contextNotes: contextNotes.trim(),
-  });
+export async function loadPaperDetail(paperId: string, signal?: AbortSignal): Promise<Paper> {
+  return fetchPaperByIdApi(paperId, signal);
 }
 
-export function getDashboardAnalytics(
-  allPapers: GradedPaper[],
+export async function uploadAndGradePaper(params: GradePaperPayload): Promise<Paper> {
+  return gradePaperApi(params);
+}
+
+export async function updateLoggedPaperTitle(
+  paperId: string,
+  title: string,
+  signal?: AbortSignal
+): Promise<Paper> {
+  return updatePaperTitleApi(paperId, title, { signal });
+}
+
+export async function deleteLoggedPaper(paperId: string, signal?: AbortSignal): Promise<void> {
+  await deletePaperApi(paperId, signal);
+}
+
+export async function loadUserStats(
   filter: SubjectFilter,
-  overallFeedback: OverallFeedback | null = null
-): DashboardAnalytics {
-  const papers = filterPapersBySubject(allPapers, filter);
-  const metrics = calculateReadinessMetrics(allPapers, filter);
-  const memorySummary = buildLongitudinalMemory(allPapers, filter);
-
-  return {
-    filter,
-    metrics,
-    papers,
-    memorySummary,
-    overallFeedback,
-  };
-}
-
-export async function synthesizeAllAroundFeedback(params: {
-  papers: GradedPaper[];
-  filter: SubjectFilter;
-  userId?: string;
-  emailVerified?: boolean;
-  previewMode?: boolean;
-  forceRefresh?: boolean;
-}): Promise<OverallFeedback | null> {
-  const { papers, filter, userId, emailVerified, previewMode, forceRefresh } = params;
-  const scopedPapers = filterPapersBySubject(papers, filter);
-  if (scopedPapers.length === 0) {
-    return null;
-  }
-
-  const signature = buildPaperSignature(papers, filter);
-
-  if (previewMode && !forceRefresh) {
-    const seeded = SEED_OVERALL_FEEDBACK[filter];
-    if (seeded && seeded.paperCountSignature === signature) {
-      return seeded;
-    }
-  }
-
-  if (!forceRefresh && !previewMode && userId) {
-    try {
-      const cached = await fetchCachedOverallFeedback(userId, filter);
-      if (cached && cached.paperCountSignature === signature && cached.headline) {
-        return cached;
-      }
-    } catch {
-      // Fall through to live Gemini synthesis
-    }
-  }
-
-  const metrics = calculateReadinessMetrics(papers, filter);
-  const memorySummary = buildLongitudinalMemory(papers, filter);
-
-  const response = await fetch('/api/overall-feedback', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      filter,
-      papers: scopedPapers,
-      metrics,
-      memorySummary,
-    }),
-  });
-
-  const contentType = response.headers.get('content-type') || '';
-  const data = contentType.includes('application/json')
-    ? await response.json().catch(() => ({}))
-    : {};
-  if (!response.ok) {
-    if (response.status === 404) {
-      throw new Error(
-        'The study insights API (/api/overall-feedback) is unavailable in this environment. Please ensure the full-stack server is running and try again.'
-      );
-    }
-    throw new Error(
-      typeof data.error === 'string'
-        ? data.error
-        : `Unable to refresh study recommendations right now (status ${response.status}).`
-    );
-  }
-
-  const sanitized = sanitizeOverallFeedbackPayload(data, filter, signature);
-  const result: OverallFeedback = {
-    ...sanitized,
-    updatedAt: new Date().toISOString(),
-  };
-
-  if (!previewMode && userId && emailVerified && data.synthesizedBy !== 'analytics') {
-    try {
-      await saveCachedOverallFeedback(userId, filter, result, signature);
-    } catch {
-      // Non-blocking cache persistence failure
-    }
-  }
-
-  return result;
-}
-
-export function getPaperDetails(papers: GradedPaper[], id: string): GradedPaper | null {
-  return papers.find((p) => p.id === id) ?? null;
-}
-
-export async function deleteLoggedPaper(paperId: string, previewMode?: boolean): Promise<void> {
-  if (previewMode) return;
-  await deleteGradedPaper(paperId);
+  signal?: AbortSignal
+): Promise<StatsResponse> {
+  return fetchStatsApi(filter, signal);
 }

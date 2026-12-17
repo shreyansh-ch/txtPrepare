@@ -1,4 +1,4 @@
-import type { GradedPaper, MathSubject } from './types';
+import type { MathSubject, Paper, WeakChapterStat } from './types';
 
 export type SubjectCode = 'K310' | 'K341';
 
@@ -362,20 +362,31 @@ export function matchCanonicalChapter(rawTopic: string, subject: MathSubject): S
 }
 
 /**
- * Computes which canonical syllabus chapters currently need focus based on logged papers.
+ * Computes which canonical syllabus chapters currently need focus based on logged papers and API stats.
  */
-export function getFocusChapterNames(papers: GradedPaper[]): Set<string> {
+export function getFocusChapterNames(
+  papers: Paper[],
+  weakChapters: ReadonlyArray<WeakChapterStat> = []
+): Set<string> {
   const focus = new Set<string>();
-  for (const paper of papers) {
-    for (const weak of paper.weakChapters || []) {
-      const matched = matchCanonicalChapter(weak, paper.subject);
+
+  for (const weak of weakChapters) {
+    for (const subject of ['A Maths', 'E Maths'] as const) {
+      const matched = matchCanonicalChapter(weak.chapter, subject);
       if (matched) {
         focus.add(`${matched.code}::${matched.name}`);
       }
     }
-    for (const q of paper.questionBreakdown || []) {
-      if (!q.isCorrect) {
-        const matched = matchCanonicalChapter(q.topic, paper.subject);
+  }
+
+  for (const paper of papers) {
+    for (const q of paper.questions || []) {
+      const lostMarks =
+        q.marks !== null && q.max !== null && q.max > 0
+          ? q.marks < q.max
+          : q.stepChecks.includes('wrong');
+      if (lostMarks && q.chapter) {
+        const matched = matchCanonicalChapter(q.chapter, paper.subject);
         if (matched) {
           focus.add(`${matched.code}::${matched.name}`);
         }

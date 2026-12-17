@@ -1,24 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import {
-  buildPaperSignature,
   deleteLoggedPaper,
-  getDashboardAnalytics,
-  getPaperDetails,
+  filterPapersBySubject,
+  listUserPapers,
+  loadPaperDetail,
   loadUserDisplayName,
-  refreshAuthSession,
+  loadUserStats,
   saveUserDisplayName,
-  SEED_OVERALL_FEEDBACK,
-  SEED_PAPERS,
   signOutSession,
   subscribeAuthSession,
-  subscribeUserGradedPapers,
-  synthesizeAllAroundFeedback,
+  updateLoggedPaperTitle,
   uploadAndGradePaper,
   type AuthUserSession,
-  type GradedPaper,
-  type MathSubject,
-  type OverallFeedback,
+  type GradePaperPayload,
+  type Paper,
+  type StatsResponse,
   type SubjectFilter,
 } from '../backend';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -44,48 +41,20 @@ function getPathnameFromView(view: WorkspaceView): string {
   return '/';
 }
 
-function getQueryParam(key: string): string | null {
-  if (typeof window === 'undefined') return null;
-  return new URLSearchParams(window.location.search).get(key);
-}
-
-function isAutostartPreview(): boolean {
-  return getQueryParam('autostart') === '1';
-}
-
-function isOnboardingPreview(): boolean {
-  return isAutostartPreview() && getQueryParam('onboard') === '1';
-}
-
-function isEmptyPreview(): boolean {
-  return isAutostartPreview() && getQueryParam('empty') === '1';
-}
-
-function isLoadingPreview(): boolean {
-  return isAutostartPreview() && getQueryParam('loading') === '1';
-}
-
 function getInitialWorkspaceView(): WorkspaceView {
   if (typeof window === 'undefined') return 'dashboard';
-  const viewParam = getQueryParam('view');
-  if (viewParam === 'upload' || viewParam === 'material' || viewParam === 'dashboard') {
-    return viewParam;
-  }
   return getViewFromPathname(window.location.pathname);
 }
 
 function WorkspaceShell() {
-  const [previewMode, setPreviewMode] = useState<boolean>(() => isAutostartPreview());
   const [session, setSession] = useState<AuthUserSession | null>(null);
-  const [authReady, setAuthReady] = useState<boolean>(() => isAutostartPreview());
+  const [authReady, setAuthReady] = useState<boolean>(false);
 
   const [unauthView, setUnauthView] = useState<'landing' | 'auth'>('landing');
   const [authInitialMode, setAuthInitialMode] = useState<'signup' | 'signin'>('signup');
 
-  const [profileReady, setProfileReady] = useState<boolean>(() => isAutostartPreview());
-  const [userName, setUserName] = useState<string | null>(() =>
-    isAutostartPreview() ? (isOnboardingPreview() ? null : 'Mei Ling') : null
-  );
+  const [profileReady, setProfileReady] = useState<boolean>(false);
+  const [userName, setUserName] = useState<string | null>(null);
 
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof document === 'undefined') return false;
@@ -94,32 +63,21 @@ function WorkspaceShell() {
 
   const [activeView, setActiveView] = useState<WorkspaceView>(() => getInitialWorkspaceView());
   const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
+  const [selectedPaperDetail, setSelectedPaperDetail] = useState<Paper | null>(null);
+  const [loadingPaperDetail, setLoadingPaperDetail] = useState<boolean>(false);
+  const [paperDetailError, setPaperDetailError] = useState<string | null>(null);
   const [materialFocusChapter, setMaterialFocusChapter] = useState<string | null>(null);
 
-  const [papers, setPapers] = useState<GradedPaper[]>(() =>
-    isAutostartPreview() && !isEmptyPreview() ? SEED_PAPERS : []
-  );
-  const [loadingPapers, setLoadingPapers] = useState<boolean>(() =>
-    isAutostartPreview() ? isLoadingPreview() : true
-  );
-  const [storageError, setStorageError] = useState<string | null>(null);
+  const [subjectFilter, setSubjectFilter] = useState<SubjectFilter>('Combined');
+  const [papers, setPapers] = useState<Paper[]>([]);
+  const [loadingPapers, setLoadingPapers] = useState<boolean>(true);
+  const [stats, setStats] = useState<StatsResponse | null>(null);
+  const [loadingStats, setLoadingStats] = useState<boolean>(true);
+  const [papersError, setPapersError] = useState<string | null>(null);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const apiError = papersError || statsError;
 
-  const subjectFilter: SubjectFilter = 'Combined';
-  const [feedbackByFilter, setFeedbackByFilter] = useState<
-    Partial<Record<SubjectFilter, OverallFeedback>>
-  >(() => (isAutostartPreview() && !isEmptyPreview() ? SEED_OVERALL_FEEDBACK : {}));
-  const [loadingFeedback, setLoadingFeedback] = useState<boolean>(false);
-  const [feedbackError, setFeedbackError] = useState<string | null>(null);
-
-  const lastSynthesizedSigRef = useRef<Partial<Record<SubjectFilter, string>>>(
-    isAutostartPreview() && !isEmptyPreview()
-      ? {
-          Combined: SEED_OVERALL_FEEDBACK.Combined.paperCountSignature,
-          'E Maths': SEED_OVERALL_FEEDBACK['E Maths'].paperCountSignature,
-          'A Maths': SEED_OVERALL_FEEDBACK['A Maths'].paperCountSignature,
-        }
-      : {}
-  );
+  const statsRefreshTokenRef = useRef<number>(0);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -134,9 +92,8 @@ function WorkspaceShell() {
     setActiveView(view);
     setSelectedPaperId(null);
     const nextPath = getPathnameFromView(view);
-    const search = window.location.search;
     if (window.location.pathname !== nextPath) {
-      window.history.pushState({}, '', `${nextPath}${search}`);
+      window.history.pushState({}, '', nextPath);
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
@@ -164,13 +121,8 @@ function WorkspaceShell() {
     }
   }, []);
 
-  // Auth subscription via backend facade
+  // Firebase Auth subscription
   useEffect(() => {
-    if (previewMode) {
-      setAuthReady(true);
-      setProfileReady(true);
-      return;
-    }
     return subscribeAuthSession((nextSession) => {
       setSession(nextSession);
       setAuthReady(true);
@@ -179,11 +131,11 @@ function WorkspaceShell() {
         setProfileReady(true);
       }
     });
-  }, [previewMode]);
+  }, []);
 
-  // Display name lookup via backend facade
+  // Firestore users/{uid} profile lookup
   useEffect(() => {
-    if (previewMode || !authReady || !session) return;
+    if (!authReady || !session) return;
     let cancelled = false;
     setProfileReady(false);
 
@@ -198,199 +150,204 @@ function WorkspaceShell() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, session, previewMode]);
+  }, [authReady, session]);
 
-  // Graded papers subscription via backend facade
-  useEffect(() => {
-    if (previewMode) return;
-    if (!authReady || !session) {
-      setPapers([]);
-      setFeedbackByFilter({});
-      setLoadingPapers(false);
-      return;
-    }
-
+  const fetchAllPapers = useCallback(async (signal?: AbortSignal) => {
     setLoadingPapers(true);
-    setStorageError(null);
-
-    return subscribeUserGradedPapers(
-      session.uid,
-      (items) => {
+    setPapersError(null);
+    try {
+      const items = await listUserPapers(signal);
+      if (!signal?.aborted) {
         setPapers(items);
+        setPapersError(null);
+      }
+    } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'AbortError' || signal?.aborted) return;
+      setPapersError(
+        err instanceof Error ? err.message : 'Unable to load your papers from the server.'
+      );
+    } finally {
+      if (!signal?.aborted) {
         setLoadingPapers(false);
-      },
-      (err) => {
-        setStorageError(err.message);
-        setLoadingPapers(false);
       }
-    );
-  }, [authReady, session, previewMode]);
+    }
+  }, []);
 
-  const currentFeedback = feedbackByFilter[subjectFilter] ?? null;
-
-  const analytics = useMemo(
-    () => getDashboardAnalytics(papers, subjectFilter, currentFeedback),
-    [papers, subjectFilter, currentFeedback]
-  );
-
-  const paperSignature = useMemo(
-    () => buildPaperSignature(papers, subjectFilter),
-    [papers, subjectFilter]
-  );
-
-  const feedbackInFlightRef = useRef<boolean>(false);
-  const attemptedSigRef = useRef<Partial<Record<SubjectFilter, string>>>(
-    isAutostartPreview() && !isEmptyPreview()
-      ? {
-          Combined: SEED_OVERALL_FEEDBACK.Combined.paperCountSignature,
-          'E Maths': SEED_OVERALL_FEEDBACK['E Maths'].paperCountSignature,
-          'A Maths': SEED_OVERALL_FEEDBACK['A Maths'].paperCountSignature,
-        }
-      : {}
-  );
-
-  const runOverallFeedbackSynthesis = useCallback(
-    async (forceRefresh = false, retryCount = 0) => {
-      if (analytics.papers.length === 0) {
-        setFeedbackError(null);
-        return;
-      }
-      if (feedbackInFlightRef.current) {
-        return;
-      }
-      if (
-        !forceRefresh &&
-        lastSynthesizedSigRef.current[subjectFilter] === paperSignature &&
-        feedbackByFilter[subjectFilter]
-      ) {
-        return;
-      }
-
-      feedbackInFlightRef.current = true;
-      attemptedSigRef.current[subjectFilter] = paperSignature;
-      setLoadingFeedback(true);
-      setFeedbackError(null);
-
-      let scheduledRetry = false;
+  const fetchScopedStats = useCallback(
+    async (filter: SubjectFilter, signal?: AbortSignal) => {
+      const reqId = ++statsRefreshTokenRef.current;
+      setLoadingStats(true);
+      setStatsError(null);
       try {
-        const result = await synthesizeAllAroundFeedback({
-          papers,
-          filter: subjectFilter,
-          userId: session?.uid,
-          emailVerified: session?.emailVerified,
-          previewMode,
-          forceRefresh,
-        });
-        if (result) {
-          setFeedbackByFilter((prev) => ({ ...prev, [subjectFilter]: result }));
-          lastSynthesizedSigRef.current[subjectFilter] = paperSignature;
+        const result = await loadUserStats(filter, signal);
+        if (!signal?.aborted && reqId === statsRefreshTokenRef.current) {
+          setStats(result);
+          setStatsError(null);
         }
       } catch (err: unknown) {
-        const message =
-          err instanceof Error ? err.message : 'Unable to refresh study recommendations.';
-        const isTransientBusy =
-          message.includes('temporarily busy') || message.includes('503');
-        if (!forceRefresh && isTransientBusy && retryCount < 1) {
-          scheduledRetry = true;
-          window.setTimeout(() => {
-            void runOverallFeedbackSynthesis(false, retryCount + 1);
-          }, 2500);
-        } else {
-          setFeedbackError(message);
+        if ((err as { name?: string })?.name === 'AbortError' || signal?.aborted) return;
+        if (reqId === statsRefreshTokenRef.current) {
+          setStatsError(
+            err instanceof Error ? err.message : 'Unable to load your readiness stats.'
+          );
         }
       } finally {
-        feedbackInFlightRef.current = false;
-        if (!scheduledRetry) {
-          setLoadingFeedback(false);
+        if (!signal?.aborted && reqId === statsRefreshTokenRef.current) {
+          setLoadingStats(false);
         }
       }
     },
-    [
-      analytics.papers.length,
-      subjectFilter,
-      paperSignature,
-      feedbackByFilter,
-      papers,
-      session,
-      previewMode,
-    ]
+    []
   );
 
+  // Load papers from external REST API when signed in
   useEffect(() => {
-    if (loadingPapers) return;
-    if (analytics.papers.length === 0) {
-      lastSynthesizedSigRef.current[subjectFilter] = '';
-      attemptedSigRef.current[subjectFilter] = '';
+    if (!authReady || !session) {
+      setPapers([]);
+      setStats(null);
+      setPapersError(null);
+      setStatsError(null);
+      setLoadingPapers(false);
+      setLoadingStats(false);
       return;
     }
-    if (
-      lastSynthesizedSigRef.current[subjectFilter] !== paperSignature &&
-      attemptedSigRef.current[subjectFilter] !== paperSignature
-    ) {
-      void runOverallFeedbackSynthesis(false);
+
+    const controller = new AbortController();
+    void fetchAllPapers(controller.signal);
+    return () => controller.abort();
+  }, [authReady, session, fetchAllPapers]);
+
+  // Load stats from external REST API when signed in or subject filter changes
+  useEffect(() => {
+    if (!authReady || !session) return;
+    const controller = new AbortController();
+    void fetchScopedStats(subjectFilter, controller.signal);
+    return () => controller.abort();
+  }, [authReady, session, subjectFilter, fetchScopedStats]);
+
+  // Load full paper detail via GET /api/papers/:id when drawer opens
+  useEffect(() => {
+    if (!selectedPaperId || !session) {
+      setSelectedPaperDetail(null);
+      setLoadingPaperDetail(false);
+      setPaperDetailError(null);
+      return;
     }
-  }, [
-    loadingPapers,
-    analytics.papers.length,
-    subjectFilter,
-    paperSignature,
-    runOverallFeedbackSynthesis,
-  ]);
+
+    const cached = papers.find((p) => p.id === selectedPaperId) ?? null;
+    setSelectedPaperDetail(cached);
+    setPaperDetailError(null);
+
+    const controller = new AbortController();
+    setLoadingPaperDetail(true);
+
+    (async () => {
+      try {
+        const fresh = await loadPaperDetail(selectedPaperId, controller.signal);
+        if (!controller.signal.aborted) {
+          const merged: Paper = {
+            ...fresh,
+            warnings: fresh.warnings.length > 0 ? fresh.warnings : (cached?.warnings ?? []),
+          };
+          setSelectedPaperDetail(merged);
+          setPapers((prev) => prev.map((p) => (p.id === merged.id ? merged : p)));
+        }
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'AbortError' || controller.signal.aborted) return;
+        setPaperDetailError(
+          err instanceof Error ? err.message : 'Unable to refresh paper details.'
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingPaperDetail(false);
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  }, [selectedPaperId, session]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleRetrySync = useCallback(() => {
+    if (!session) return;
+    setPapersError(null);
+    setStatsError(null);
+    void fetchAllPapers();
+    void fetchScopedStats(subjectFilter);
+  }, [session, fetchAllPapers, fetchScopedStats, subjectFilter]);
+
+  // Auto-retry failed sync when device network reconnects
+  useEffect(() => {
+    if (!session || !apiError) return;
+    const handleOnline = () => {
+      handleRetrySync();
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [session, apiError, handleRetrySync]);
 
   const handleCompleteOnboarding = useCallback(
     async (chosenName: string) => {
-      if (previewMode) {
-        setUserName(chosenName.trim().slice(0, 60));
-        return;
-      }
       if (!session) return;
       const saved = await saveUserDisplayName(session.uid, chosenName, session.emailVerified);
       setUserName(saved);
     },
-    [previewMode, session]
+    [session]
   );
 
   const handleUploadAndGrade = useCallback(
-    async (params: {
-      file: File;
-      subject: MathSubject;
-      contextNotes: string;
-      signal?: AbortSignal;
-    }) => {
-      const gradedPaper = await uploadAndGradePaper({
-        file: params.file,
-        subject: params.subject,
-        contextNotes: params.contextNotes,
-        userId: session?.uid,
-        emailVerified: session?.emailVerified,
-        existingPapers: papers,
-        previewMode,
-        signal: params.signal,
-      });
+    async (payload: GradePaperPayload) => {
+      const gradedPaper = await uploadAndGradePaper(payload);
 
-      if (previewMode) {
-        setPapers((prev) => [gradedPaper, ...prev]);
-      }
-
-      setActiveView('dashboard');
+      setPapers((prev) => [gradedPaper, ...prev.filter((p) => p.id !== gradedPaper.id)]);
+      setSelectedPaperDetail(gradedPaper);
       setSelectedPaperId(gradedPaper.id);
+      setActiveView('dashboard');
       if (window.location.pathname !== '/') {
-        window.history.pushState({}, '', `/${window.location.search}`);
+        window.history.pushState({}, '', '/');
       }
       window.scrollTo({ top: 0, behavior: 'instant' });
+
+      // Refresh readiness & weak chapters from /api/stats after grading
+      void fetchScopedStats(subjectFilter);
     },
-    [session, papers, previewMode]
+    [fetchScopedStats, subjectFilter]
   );
+
+  const handleRenamePaperTitle = useCallback(async (paperId: string, nextTitle: string) => {
+    const updated = await updateLoggedPaperTitle(paperId, nextTitle);
+    setPapers((prev) =>
+      prev.map((p) =>
+        p.id === paperId
+          ? {
+              ...p,
+              ...updated,
+              title: updated.title || nextTitle,
+              warnings: updated.warnings.length > 0 ? updated.warnings : p.warnings,
+            }
+          : p
+      )
+    );
+    setSelectedPaperDetail((prev) =>
+      prev && prev.id === paperId
+        ? {
+            ...prev,
+            ...updated,
+            title: updated.title || nextTitle,
+            warnings: updated.warnings.length > 0 ? updated.warnings : prev.warnings,
+          }
+        : prev
+    );
+  }, []);
 
   const handleDeletePaper = useCallback(
     async (paperId: string) => {
-      await deleteLoggedPaper(paperId, previewMode);
-      if (previewMode) {
-        setPapers((prev) => prev.filter((p) => p.id !== paperId));
-      }
+      await deleteLoggedPaper(paperId);
+      setPapers((prev) => prev.filter((p) => p.id !== paperId));
       setSelectedPaperId(null);
+      setSelectedPaperDetail(null);
+      void fetchScopedStats(subjectFilter);
     },
-    [previewMode]
+    [fetchScopedStats, subjectFilter]
   );
 
   const handleOpenMaterialChapter = useCallback(
@@ -402,50 +359,30 @@ function WorkspaceShell() {
   );
 
   const handleSignOut = useCallback(async () => {
-    if (previewMode) {
-      setPreviewMode(false);
-      setPapers([]);
-      setFeedbackByFilter({});
-      setUserName(null);
-      setSelectedPaperId(null);
-      setUnauthView('landing');
-      const url = new URL(window.location.href);
-      url.searchParams.delete('autostart');
-      url.searchParams.delete('onboard');
-      url.searchParams.delete('empty');
-      url.searchParams.delete('loading');
-      url.searchParams.delete('view');
-      window.history.replaceState({}, '', url.pathname);
-      return;
-    }
     setUnauthView('landing');
     setSelectedPaperId(null);
+    setSelectedPaperDetail(null);
+    setPapers([]);
+    setStats(null);
+    setPapersError(null);
+    setStatsError(null);
     await signOutSession();
-  }, [previewMode]);
+  }, []);
 
-  const handleRefreshVerification = useCallback(async (): Promise<boolean> => {
-    if (previewMode) return true;
-    const refreshed = await refreshAuthSession();
-    if (refreshed) {
-      setSession(refreshed);
-      if (refreshed.emailVerified && userName) {
-        try {
-          await saveUserDisplayName(refreshed.uid, userName, true);
-        } catch {
-          // Non-blocking profile sync after verification
-        }
-      }
-      return refreshed.emailVerified;
-    }
-    return false;
-  }, [previewMode, userName]);
-
-  const selectedPaper = useMemo(
-    () => (selectedPaperId ? getPaperDetails(papers, selectedPaperId) : null),
-    [papers, selectedPaperId]
+  const filteredPapers = useMemo(
+    () => filterPapersBySubject(papers, subjectFilter),
+    [papers, subjectFilter]
   );
 
-  if (!authReady || ((previewMode || session) && !profileReady)) {
+  const selectedPaper = useMemo(() => {
+    if (!selectedPaperId) return null;
+    if (selectedPaperDetail && selectedPaperDetail.id === selectedPaperId) {
+      return selectedPaperDetail;
+    }
+    return papers.find((p) => p.id === selectedPaperId) ?? null;
+  }, [selectedPaperId, selectedPaperDetail, papers]);
+
+  if (!authReady || (session && !profileReady)) {
     return (
       <div className="min-h-screen bg-[var(--color-bg)] flex items-center justify-center">
         <Loader2
@@ -456,7 +393,7 @@ function WorkspaceShell() {
     );
   }
 
-  if (!previewMode && !session) {
+  if (!session) {
     if (unauthView === 'auth') {
       return (
         <AuthGate
@@ -481,7 +418,7 @@ function WorkspaceShell() {
   }
 
   if (!userName) {
-    const suggestedFirstName = session?.displayName ? session.displayName.split(' ')[0] : '';
+    const suggestedFirstName = session.displayName ? session.displayName.split(' ')[0] : '';
     return (
       <NameOnboarding
         initialName={suggestedFirstName}
@@ -491,51 +428,57 @@ function WorkspaceShell() {
     );
   }
 
-  const displayEmail = session?.email ?? (previewMode ? 'mei.ling@school.edu.sg' : null);
-
   return (
     <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-fg)] flex flex-col">
       <Header
         activeView={activeView}
         onSelectView={handleSelectView}
         userName={userName}
-        userEmail={displayEmail}
+        userEmail={session.email}
         isDark={isDark}
         onSetTheme={handleSetTheme}
         onSignOut={handleSignOut}
       />
 
-      {storageError && (
+      {apiError &&
+        !(activeView === 'dashboard' && !loadingPapers && papers.length === 0 && papersError) && (
         <div role="alert" className="max-w-[1040px] w-full mx-auto px-4 sm:px-6 pt-4">
-          <div className="rounded-[12px] px-4 py-3 text-[13px] text-[var(--color-danger-ink)] bg-[var(--color-danger-soft)]">
-            Unable to sync graded papers right now. Please check your network connection and permissions.
+          <div className="rounded-[12px] px-4 py-3 text-[13px] text-[var(--color-danger-ink)] bg-[var(--color-danger-soft)] flex flex-wrap items-center justify-between gap-3">
+            <span>{apiError}</span>
+            <button
+              type="button"
+              onClick={handleRetrySync}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] px-3 min-h-[32px] text-[12px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" strokeWidth={1.7} />
+              Retry
+            </button>
           </div>
         </div>
       )}
 
       <main className="flex-1 pb-20 sm:pb-0">
         {activeView === 'upload' ? (
-          <UploadPage
-            existingPapers={papers}
-            emailVerified={previewMode ? true : Boolean(session?.emailVerified)}
-            userEmail={displayEmail}
-            onRefreshVerification={handleRefreshVerification}
-            onSubmitPaper={handleUploadAndGrade}
-          />
+          <UploadPage onSubmitPaper={handleUploadAndGrade} />
         ) : activeView === 'material' ? (
           <MaterialPage
             papers={papers}
+            weakChapters={stats?.weakChapters ?? []}
             initialChapterKey={materialFocusChapter}
             onConsumedInitialChapter={() => setMaterialFocusChapter(null)}
           />
         ) : (
           <DashboardPage
             userName={userName}
-            analytics={analytics}
+            papers={filteredPapers}
+            totalPapersCount={papers.length}
+            stats={stats}
+            subjectFilter={subjectFilter}
+            onChangeSubjectFilter={setSubjectFilter}
             loadingPapers={loadingPapers}
-            loadingFeedback={loadingFeedback}
-            feedbackError={feedbackError}
-            onRefreshFeedback={() => void runOverallFeedbackSynthesis(true)}
+            loadingStats={loadingStats}
+            loadError={papersError}
+            onRetry={handleRetrySync}
             onSelectPaper={(paper) => setSelectedPaperId(paper.id)}
             onNavigateUpload={() => handleSelectView('upload')}
             onOpenMaterialChapter={handleOpenMaterialChapter}
@@ -545,7 +488,10 @@ function WorkspaceShell() {
 
       <PaperDetailDrawer
         paper={selectedPaper}
+        loadingDetail={loadingPaperDetail}
+        detailError={paperDetailError}
         onClose={() => setSelectedPaperId(null)}
+        onRenameTitle={handleRenamePaperTitle}
         onDelete={handleDeletePaper}
       />
     </div>

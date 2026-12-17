@@ -1,35 +1,50 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   Check,
   Info,
+  Loader2,
   RefreshCw,
   Target,
   Upload,
 } from 'lucide-react';
 import {
+  calculateAveragePaperPercentage,
+  countQuestionsForReview,
+  formatMarksFraction,
+  getPaperPercentage,
+  getReadinessBandLabel,
   getSubjectCode,
   getSubjectShortLabel,
   inferPaperMetadata,
   matchCanonicalChapter,
-  type DashboardAnalytics,
-  type GradedPaper,
   type MathSubject,
+  type Paper,
+  type StatsResponse,
+  type SubjectFilter,
 } from '../../backend';
 
 interface DashboardPageProps {
   userName: string;
-  analytics: DashboardAnalytics;
+  papers: Paper[];
+  totalPapersCount: number;
+  stats: StatsResponse | null;
+  subjectFilter: SubjectFilter;
+  onChangeSubjectFilter: (filter: SubjectFilter) => void;
   loadingPapers: boolean;
-  loadingFeedback: boolean;
-  feedbackError: string | null;
-  onRefreshFeedback: () => void;
-  onSelectPaper: (paper: GradedPaper) => void;
+  loadingStats: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
+  onSelectPaper: (paper: Paper) => void;
   onNavigateUpload: () => void;
   onOpenMaterialChapter: (chapterKey: string) => void;
 }
 
-function getScoreBadgeClasses(percentage: number): string {
+function getScoreBadgeClasses(percentage: number | null): string {
+  if (percentage === null) {
+    return 'bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)]';
+  }
   if (percentage >= 75) {
     return 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]';
   }
@@ -39,67 +54,103 @@ function getScoreBadgeClasses(percentage: number): string {
   return 'bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)]';
 }
 
-interface PriorityChapterItem {
-  code: 'K310' | 'K341';
-  name: string;
-  key: string;
+function formatShortDate(isoDate: string): string {
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  return parsed.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+  });
 }
 
-function resolvePriorityChapters(analytics: DashboardAnalytics): PriorityChapterItem[] {
-  const seen = new Set<string>();
-  const items: PriorityChapterItem[] = [];
+function formatElapsed(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
 
-  const tryAdd = (rawTopic: string, preferredSubject?: MathSubject) => {
-    const subjectsToTry: MathSubject[] = preferredSubject
-      ? [preferredSubject, preferredSubject === 'A Maths' ? 'E Maths' : 'A Maths']
-      : ['A Maths', 'E Maths'];
+interface WeakChapterItem {
+  chapter: string;
+  marksLost: number;
+  code: 'K310' | 'K341' | null;
+  materialKey: string | null;
+}
 
-    for (const subj of subjectsToTry) {
-      const matched = matchCanonicalChapter(rawTopic, subj);
+function resolveWeakChapters(
+  stats: StatsResponse | null,
+  subjectFilter: SubjectFilter
+): WeakChapterItem[] {
+  const list = stats?.weakChapters ?? [];
+  const preferredSubjects: MathSubject[] =
+    subjectFilter === 'E Maths'
+      ? ['E Maths', 'A Maths']
+      : subjectFilter === 'A Maths'
+        ? ['A Maths', 'E Maths']
+        : ['A Maths', 'E Maths'];
+
+  return list.slice(0, 6).map((item) => {
+    for (const subj of preferredSubjects) {
+      const matched = matchCanonicalChapter(item.chapter, subj);
       if (matched) {
-        const key = `${matched.code}::${matched.name}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          items.push({ code: matched.code, name: matched.name, key });
-        }
-        return true;
+        return {
+          chapter: item.chapter,
+          marksLost: item.marksLost,
+          code: matched.code,
+          materialKey: `${matched.code}::${matched.name}`,
+        };
       }
     }
-    return false;
-  };
-
-  // First use overallFeedback.topWeakChapters
-  for (const item of analytics.overallFeedback?.topWeakChapters || []) {
-    if (!tryAdd(item.chapter, item.subject)) {
-      const code = getSubjectCode(item.subject);
-      const key = `${code}::${item.chapter}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        items.push({ code, name: item.chapter, key });
-      }
-    }
-  }
-
-  // Fill from logged papers weakChapters if needed
-  if (items.length < 4) {
-    for (const paper of analytics.papers) {
-      for (const weak of paper.weakChapters) {
-        if (items.length >= 4) break;
-        tryAdd(weak, paper.subject);
-      }
-    }
-  }
-
-  return items.slice(0, 4);
+    return {
+      chapter: item.chapter,
+      marksLost: item.marksLost,
+      code: null,
+      materialKey: null,
+    };
+  });
 }
 
 function DashboardLoadingSkeletons() {
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const isWakingUp = elapsedSeconds >= 4;
+
   return (
     <div
       className="max-w-[1040px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10 pb-16 space-y-8"
       aria-busy="true"
       aria-label="Loading dashboard"
     >
+      {/* Cold-start friendly status banner */}
+      <div
+        role="status"
+        aria-live="polite"
+        className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-3.5 flex items-center justify-between gap-3"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <Loader2
+            className="w-4 h-4 animate-spin text-[var(--color-accent-ink)] shrink-0"
+            aria-hidden="true"
+          />
+          <p className="text-[13px] text-[var(--color-fg)] leading-snug">
+            {isWakingUp
+              ? 'Waking up the marking server — the first request after sleep can take up to 60 seconds.'
+              : 'Loading your papers and readiness…'}
+          </p>
+        </div>
+        {elapsedSeconds >= 3 && (
+          <span className="shrink-0 font-mono text-[12px] text-[var(--color-muted)] tabular-nums">
+            {formatElapsed(elapsedSeconds)}
+          </span>
+        )}
+      </div>
+
       {/* Hero skeleton (static blocks, no shimmer per design system) */}
       <div className="space-y-4">
         <div className="h-5 w-48 rounded-[6px] bg-[var(--color-skeleton)]" />
@@ -116,22 +167,13 @@ function DashboardLoadingSkeletons() {
         </div>
       </div>
 
-      {/* What to do next skeleton */}
-      <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-7 space-y-5">
-        <div className="h-5 w-32 rounded-[6px] bg-[var(--color-skeleton)]" />
-        <div className="h-6 w-3/4 rounded-[6px] bg-[var(--color-skeleton)]" />
-        <div className="h-4 w-3/5 rounded-[6px] bg-[var(--color-skeleton)]" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
-          <div className="space-y-3">
-            <div className="h-3.5 w-2/3 rounded-[6px] bg-[var(--color-skeleton)]" />
-            <div className="h-3.5 w-1/2 rounded-[6px] bg-[var(--color-skeleton)]" />
-            <div className="h-3.5 w-3/5 rounded-[6px] bg-[var(--color-skeleton)]" />
-          </div>
-          <div className="space-y-3">
-            <div className="h-3.5 w-3/4 rounded-[6px] bg-[var(--color-skeleton)]" />
-            <div className="h-3.5 w-1/2 rounded-[6px] bg-[var(--color-skeleton)]" />
-            <div className="h-3.5 w-2/3 rounded-[6px] bg-[var(--color-skeleton)]" />
-          </div>
+      {/* Weak chapters skeleton */}
+      <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-7 space-y-4">
+        <div className="h-5 w-36 rounded-[6px] bg-[var(--color-skeleton)]" />
+        <div className="space-y-3 pt-1">
+          <div className="h-4 w-2/3 rounded-[6px] bg-[var(--color-skeleton)]" />
+          <div className="h-4 w-1/2 rounded-[6px] bg-[var(--color-skeleton)]" />
+          <div className="h-4 w-3/5 rounded-[6px] bg-[var(--color-skeleton)]" />
         </div>
       </div>
 
@@ -155,11 +197,15 @@ function DashboardLoadingSkeletons() {
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   userName,
-  analytics,
+  papers,
+  totalPapersCount,
+  stats,
+  subjectFilter,
+  onChangeSubjectFilter,
   loadingPapers,
-  loadingFeedback,
-  feedbackError,
-  onRefreshFeedback,
+  loadingStats,
+  loadError = null,
+  onRetry,
   onSelectPaper,
   onNavigateUpload,
   onOpenMaterialChapter,
@@ -185,22 +231,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     };
   }, [tooltipOpen]);
 
-  const priorityChapters = useMemo(() => resolvePriorityChapters(analytics), [analytics]);
+  const weakChapterItems = useMemo(
+    () => resolveWeakChapters(stats, subjectFilter),
+    [stats, subjectFilter]
+  );
 
-  const habits = useMemo(() => {
-    const trends = analytics.overallFeedback?.longitudinalTrends ?? [];
-    if (trends.length > 0) return trends.slice(0, 4);
-    return analytics.memorySummary.recurringWeaknesses
-      .slice(0, 4)
-      .map((m) => `${m.mistakeType} in ${m.chapter}`);
-  }, [analytics.overallFeedback, analytics.memorySummary.recurringWeaknesses]);
+  const averagePct = useMemo(() => calculateAveragePaperPercentage(papers), [papers]);
+  const reviewCount = useMemo(() => countQuestionsForReview(papers), [papers]);
 
   if (loadingPapers) {
     return <DashboardLoadingSkeletons />;
   }
 
-  // Empty state when no papers have been logged yet
-  if (analytics.papers.length === 0) {
+  // Connection recovery state when initial papers fetch failed
+  if (totalPapersCount === 0 && loadError) {
     return (
       <div className="max-w-[1040px] mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-16">
         <div className="mb-8">
@@ -208,7 +252,59 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             Welcome, {userName}
           </h1>
           <p className="text-[14px] text-[var(--color-muted)] mt-1">
-            Your readiness for the 2027 SEC appears after your first marked paper.
+            We couldn&apos;t load your papers from the marking server yet.
+          </p>
+        </div>
+
+        <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] px-6 py-14 sm:py-16 text-center">
+          <span
+            className="mx-auto w-11 h-11 rounded-full bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)] inline-flex items-center justify-center mb-5"
+            aria-hidden="true"
+          >
+            <AlertCircle className="w-5 h-5" strokeWidth={1.7} />
+          </span>
+
+          <h2 className="text-[20px] font-semibold tracking-[-0.015em] text-[var(--color-fg)]">
+            Couldn&apos;t reach the marking server
+          </h2>
+          <p className="text-[14px] text-[var(--color-muted)] mt-2 max-w-[420px] mx-auto leading-relaxed">
+            {loadError}
+          </p>
+
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--color-fg)] text-[var(--color-on-fg)] px-6 min-h-[44px] text-[14px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" strokeWidth={1.7} />
+                Try again
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onNavigateUpload}
+              className="inline-flex items-center justify-center rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] px-5 min-h-[44px] text-[14px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer"
+            >
+              Upload a paper
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Empty state when no papers have been logged yet across all subjects
+  if (totalPapersCount === 0) {
+    return (
+      <div className="max-w-[1040px] mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-16">
+        <div className="mb-8">
+          <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.02em] text-[var(--color-fg)]">
+            Welcome, {userName}
+          </h1>
+          <p className="text-[14px] text-[var(--color-muted)] mt-1">
+            Mark a full paper to see your readiness for the 2027 SEC.
           </p>
         </div>
 
@@ -229,7 +325,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             No papers yet
           </h2>
           <p className="text-[14px] text-[var(--color-muted)] mt-2 max-w-[380px] mx-auto leading-relaxed">
-            Upload an E-Math or A-Math paper you&apos;ve finished. We&apos;ll mark it and give you your first readiness score.
+            Upload an E-Math or A-Math paper you&apos;ve finished. We&apos;ll mark it and track your readiness.
           </p>
 
           <div className="mt-7">
@@ -243,25 +339,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </div>
 
           <p className="text-[12px] text-[var(--color-muted)] mt-4">
-            PDF up to 25 MB. Handwritten scans and iPad exports both work.
+            PDFs and photos up to 14 MB total. Handwritten scans and iPad exports both work.
           </p>
         </div>
       </div>
     );
   }
 
-  const { metrics, overallFeedback, papers } = analytics;
-  const readinessScore = metrics.readinessScore ?? 0;
-  const averageScore = metrics.averageScore ?? 0;
-  const averageDifficulty = metrics.averageDifficulty ?? 1.0;
-  const readinessBarWidth = Math.max(4, Math.min(100, readinessScore));
+  const readiness = stats?.readiness ?? null;
+  const paperCount = stats?.paperCount ?? papers.length;
+  const readinessBarWidth =
+    readiness === null ? 0 : Math.max(4, Math.min(100, readiness));
 
   return (
     <div className="max-w-[1040px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10 pb-16 space-y-8 sm:space-y-9">
       {/* Hero Readiness Block */}
       <section aria-label="Exam readiness summary">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="text-[20px] font-medium tracking-[-0.015em] text-[var(--color-fg)]">
               Welcome back, {userName}
             </p>
@@ -269,42 +364,104 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               Readiness for the 2027 SEC
             </p>
 
-            <div className="mt-2 flex flex-col items-start sm:flex-row sm:items-center gap-2.5 sm:gap-3">
-              <span className="text-[48px] sm:text-[68px] font-semibold tracking-[-0.03em] leading-none text-[var(--color-fg)] tabular-nums">
-                {readinessScore.toFixed(1)}%
-              </span>
-
-              <div className="flex items-center gap-2 relative" ref={tooltipRef}>
-                <span className="inline-flex items-center rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] px-3 py-1 text-[12px] font-medium">
-                  {metrics.bandLabel}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => setTooltipOpen((prev) => !prev)}
-                  aria-label="How readiness is calculated"
-                  aria-expanded={tooltipOpen}
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
-                >
-                  <Info className="w-4 h-4" strokeWidth={1.6} />
-                </button>
-
-                {tooltipOpen && (
-                  <div
-                    role="tooltip"
-                    className="tp-animate-fade absolute left-0 top-9 z-30 w-[290px] sm:w-[320px] rounded-[12px] bg-[var(--color-fg)] text-[var(--color-on-fg)] px-4 py-3 text-[13px] leading-relaxed tp-shadow-soft"
+            {/* Subject Filter Chips */}
+            <div
+              className="mt-3 flex flex-wrap items-center gap-2"
+              role="tablist"
+              aria-label="Filter readiness by subject"
+            >
+              {(
+                [
+                  { id: 'Combined', label: 'All subjects' },
+                  { id: 'E Maths', label: 'K310 E-Math' },
+                  { id: 'A Maths', label: 'K341 A-Math' },
+                ] as const
+              ).map((tab) => {
+                const active = subjectFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => onChangeSubjectFilter(tab.id)}
+                    className={`inline-flex items-center rounded-full px-3.5 min-h-[34px] text-[12.5px] font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)]'
+                        : 'bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-muted)] hover:text-[var(--color-fg)]'
+                    }`}
                   >
-                    Readiness averages your marked papers, weighted by difficulty: a top-school prelim counts ×1.20, an SEAB specimen paper ×1.10, a school exam ×1.00 and a worksheet ×0.85.
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 flex flex-col items-start sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+              {loadingStats && stats === null ? (
+                <div className="h-14 w-48 rounded-[10px] bg-[var(--color-skeleton)]" />
+              ) : readiness !== null ? (
+                <>
+                  <span className="text-[48px] sm:text-[68px] font-semibold tracking-[-0.03em] leading-none text-[var(--color-fg)] tabular-nums">
+                    {readiness.toFixed(1)}%
+                  </span>
+
+                  <div className="flex items-center gap-2 relative" ref={tooltipRef}>
+                    <span className="inline-flex items-center rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent-ink)] px-3 py-1 text-[12px] font-medium">
+                      {getReadinessBandLabel(readiness)}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => setTooltipOpen((prev) => !prev)}
+                      aria-label="How readiness is calculated"
+                      aria-expanded={tooltipOpen}
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
+                    >
+                      <Info className="w-4 h-4" strokeWidth={1.6} />
+                    </button>
+
+                    {tooltipOpen && (
+                      <div
+                        role="tooltip"
+                        className="tp-animate-fade absolute left-0 top-9 z-30 w-[290px] sm:w-[320px] rounded-[12px] bg-[var(--color-fg)] text-[var(--color-on-fg)] px-4 py-3 text-[13px] leading-relaxed tp-shadow-soft"
+                      >
+                        Readiness is calculated from your completed full papers for the selected subject scope.
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                </>
+              ) : (
+                <div className="flex items-center gap-2 relative" ref={tooltipRef}>
+                  <p className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] leading-snug text-[var(--color-fg)]">
+                    Mark a full paper to see your readiness
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setTooltipOpen((prev) => !prev)}
+                    aria-label="How readiness is calculated"
+                    aria-expanded={tooltipOpen}
+                    className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
+                  >
+                    <Info className="w-4 h-4" strokeWidth={1.6} />
+                  </button>
+                  {tooltipOpen && (
+                    <div
+                      role="tooltip"
+                      className="tp-animate-fade absolute left-0 top-9 z-30 w-[290px] sm:w-[320px] rounded-[12px] bg-[var(--color-fg)] text-[var(--color-on-fg)] px-4 py-3 text-[13px] leading-relaxed tp-shadow-soft"
+                    >
+                      Readiness appears once at least one full paper has confirmed marks in this subject.
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
           <button
             type="button"
             onClick={onNavigateUpload}
-            className="self-start inline-flex items-center justify-center gap-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] px-4 min-h-[42px] sm:min-h-[38px] text-[13px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer"
+            className="self-start inline-flex items-center justify-center gap-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] px-4 min-h-[42px] sm:min-h-[38px] text-[13px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer shrink-0"
           >
             <Upload className="w-3.5 h-3.5" strokeWidth={1.6} />
             Upload a paper
@@ -315,9 +472,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <div
           className="mt-5 h-2 w-full rounded-full bg-[var(--color-sand-soft)] overflow-hidden"
           role="progressbar"
-          aria-valuenow={Math.round(readinessScore)}
+          aria-valuenow={readiness !== null ? Math.round(readiness) : 0}
           aria-valuemin={0}
           aria-valuemax={100}
+          aria-valuetext={
+            readiness !== null
+              ? `${readiness.toFixed(1)}%`
+              : 'Mark a full paper to see your readiness'
+          }
           aria-label="2027 SEC readiness score"
         >
           <div
@@ -334,7 +496,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               Papers logged
             </div>
             <p className="mt-2 text-[22px] font-semibold tracking-[-0.02em] text-[var(--color-fg)] tabular-nums">
-              {metrics.paperCount}
+              {paperCount}
             </p>
           </div>
 
@@ -344,35 +506,35 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               Average
             </div>
             <p className="mt-2 text-[22px] font-semibold tracking-[-0.02em] text-[var(--color-fg)] tabular-nums">
-              {averageScore.toFixed(1)}%
+              {averagePct !== null ? `${averagePct.toFixed(1)}%` : '—'}
             </p>
           </div>
 
           <div className="rounded-[12px] bg-[var(--color-surface)] px-4 py-4">
             <div className="flex items-center gap-2 text-[12px] text-[var(--color-muted)]">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-warning)]" aria-hidden="true" />
-              Avg difficulty
+              Weak chapters
             </div>
             <p className="mt-2 text-[22px] font-semibold tracking-[-0.02em] text-[var(--color-fg)] tabular-nums">
-              ×{averageDifficulty.toFixed(2)}
+              {weakChapterItems.length}
             </p>
           </div>
 
           <div className="rounded-[12px] bg-[var(--color-surface)] px-4 py-4">
             <div className="flex items-center gap-2 text-[12px] text-[var(--color-muted)]">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent-ink)]" aria-hidden="true" />
-              Confidence
+              Marks to check
             </div>
             <p className="mt-2 text-[22px] font-semibold tracking-[-0.02em] text-[var(--color-fg)] tabular-nums">
-              {metrics.volumeConfidence}%
+              {reviewCount}
             </p>
           </div>
         </div>
       </section>
 
-      {/* What to do next Card */}
+      {/* Weak Chapters Card (from /api/stats) */}
       <section
-        aria-label="What to do next"
+        aria-label="Weak chapters"
         className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-7"
       >
         <div className="flex items-center justify-between gap-3">
@@ -383,99 +545,60 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             >
               <Target className="w-3.5 h-3.5" strokeWidth={1.75} />
             </span>
-            <h2 className="text-[14px] font-medium text-[var(--color-fg)]">What to do next</h2>
+            <h2 className="text-[14px] font-medium text-[var(--color-fg)]">Weak chapters</h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onRefreshFeedback}
-            disabled={loadingFeedback}
-            className="inline-flex items-center gap-1.5 rounded-full px-3 min-h-[34px] text-[13px] font-medium text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${loadingFeedback ? 'animate-spin' : ''}`}
-              strokeWidth={1.6}
+          {loadingStats && (
+            <Loader2
+              className="w-4 h-4 animate-spin text-[var(--color-muted)]"
+              aria-label="Updating stats"
             />
-            {loadingFeedback ? 'Refreshing' : 'Refresh'}
-          </button>
+          )}
         </div>
 
-        {feedbackError && (
-          <p className="mt-3 text-[13px] text-[var(--color-danger-ink)] bg-[var(--color-danger-soft)] rounded-[8px] px-3 py-2">
-            {feedbackError}
-          </p>
-        )}
-
-        <div className="mt-4">
-          <h3 className="text-[19px] sm:text-[21px] font-medium tracking-[-0.015em] leading-snug text-[var(--color-fg)] max-w-[760px]">
-            {overallFeedback?.headline ||
-              'Focus on tightening proof steps and method marks across your weakest chapters.'}
-          </h3>
-          <p className="mt-2 text-[14px] sm:text-[15px] text-[var(--color-muted)] leading-relaxed max-w-[740px]">
-            {overallFeedback?.allAroundSummary ||
-              'Your recent papers show solid algebra fundamentals. Review the priority chapters below before logging your next timed paper.'}
-          </p>
-        </div>
-
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
-          {/* Priority Chapters */}
-          <div>
-            <p className="text-[12px] font-medium text-[var(--color-muted)] mb-3">
-              Priority chapters
-            </p>
-            {priorityChapters.length > 0 ? (
-              <ul className="space-y-2.5">
-                {priorityChapters.map((item) => (
-                  <li key={item.key}>
-                    <button
-                      type="button"
-                      onClick={() => onOpenMaterialChapter(item.key)}
-                      className="group w-full flex items-start gap-2.5 text-left rounded-[8px] -mx-1.5 px-1.5 py-1 hover:bg-[var(--color-hover)]/60 transition-colors cursor-pointer"
-                    >
-                      <span className="shrink-0 mt-0.5 rounded-[5px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-1.5 py-0.5 text-[11px] font-mono leading-none">
+        {weakChapterItems.length > 0 ? (
+          <ul className="mt-4 divide-y divide-[var(--color-line)]">
+            {weakChapterItems.map((item) => {
+              const rowContent = (
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {item.code && (
+                      <span className="shrink-0 rounded-[5px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-1.5 py-0.5 text-[11px] font-mono leading-none">
                         {item.code}
                       </span>
-                      <span className="text-[14px] text-[var(--color-fg)] group-hover:text-[var(--color-accent-ink)] transition-colors leading-snug">
-                        {item.name}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[13px] text-[var(--color-muted)]">
-                No priority chapters flagged yet.
-              </p>
-            )}
-          </div>
+                    )}
+                    <span className="text-[14px] text-[var(--color-fg)] group-hover:text-[var(--color-accent-ink)] transition-colors leading-snug truncate">
+                      {item.chapter}
+                    </span>
+                  </div>
+                  <span className="shrink-0 inline-flex items-center rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] px-2.5 py-0.5 text-[12px] font-medium tabular-nums">
+                    {item.marksLost} {item.marksLost === 1 ? 'mark lost' : 'marks lost'}
+                  </span>
+                </div>
+              );
 
-          {/* Habits costing marks */}
-          <div>
-            <p className="text-[12px] font-medium text-[var(--color-muted)] mb-3">
-              Habits costing marks
-            </p>
-            {habits.length > 0 ? (
-              <ul className="space-y-2.5">
-                {habits.map((habit, index) => (
-                  <li
-                    key={index}
-                    className="flex items-start gap-2.5 text-[14px] text-[var(--color-fg)] leading-snug"
-                  >
-                    <span
-                      className="w-1.5 h-1.5 rounded-full bg-[var(--color-danger)] mt-[7px] shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>{habit}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[13px] text-[var(--color-muted)]">
-                No recurring mistake habits detected across your logged papers.
-              </p>
-            )}
-          </div>
-        </div>
+              return (
+                <li key={item.chapter}>
+                  {item.materialKey ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenMaterialChapter(item.materialKey!)}
+                      className="group w-full text-left rounded-[8px] -mx-2 px-2 hover:bg-[var(--color-hover)]/50 transition-colors cursor-pointer"
+                    >
+                      {rowContent}
+                    </button>
+                  ) : (
+                    <div>{rowContent}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="mt-4 text-[14px] text-[var(--color-muted)]">
+            No weak chapters flagged for this subject yet.
+          </p>
+        )}
       </section>
 
       {/* Logged Papers Section */}
@@ -489,135 +612,187 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </span>
         </div>
 
-        {/* Desktop Table */}
-        <div className="hidden sm:block rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--color-line)] text-[12px] font-medium text-[var(--color-muted)]">
-                  <th scope="col" className="py-3.5 pl-5 pr-4 font-medium">
-                    Paper
-                  </th>
-                  <th scope="col" className="py-3.5 px-3 font-medium">
-                    Subject
-                  </th>
-                  <th scope="col" className="py-3.5 px-3 font-medium">
-                    Type
-                  </th>
-                  <th scope="col" className="py-3.5 px-3 font-medium">
-                    Difficulty
-                  </th>
-                  <th scope="col" className="py-3.5 px-3 font-medium text-right">
-                    Marks
-                  </th>
-                  <th scope="col" className="py-3.5 pl-3 pr-5 font-medium text-right">
-                    Score
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-line)]">
-                {papers.map((paper) => {
-                  const meta = inferPaperMetadata(paper);
-                  const subjectCode = getSubjectCode(paper.subject);
-                  const subjectShort = getSubjectShortLabel(paper.subject);
+        {papers.length === 0 ? (
+          <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] px-5 py-10 text-center">
+            <p className="text-[14px] text-[var(--color-muted)]">
+              No {subjectFilter === 'Combined' ? '' : `${getSubjectShortLabel(subjectFilter)} `}papers logged yet.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Desktop Table */}
+            <div className="hidden sm:block rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[var(--color-line)] text-[12px] font-medium text-[var(--color-muted)]">
+                      <th scope="col" className="py-3.5 pl-5 pr-4 font-medium">
+                        Paper
+                      </th>
+                      <th scope="col" className="py-3.5 px-3 font-medium">
+                        Subject
+                      </th>
+                      <th scope="col" className="py-3.5 px-3 font-medium">
+                        Type
+                      </th>
+                      <th scope="col" className="py-3.5 px-3 font-medium">
+                        Date
+                      </th>
+                      <th scope="col" className="py-3.5 px-3 font-medium text-right">
+                        Marks
+                      </th>
+                      <th scope="col" className="py-3.5 pl-3 pr-5 font-medium text-right">
+                        Score
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--color-line)]">
+                    {papers.map((paper) => {
+                      const meta = inferPaperMetadata(paper);
+                      const subjectCode = getSubjectCode(paper.subject);
+                      const subjectShort = getSubjectShortLabel(paper.subject);
+                      const pct = getPaperPercentage(paper);
+                      const unscoredCount = paper.unscored ?? 0;
+                      const questionCount = paper.questions.length;
+                      const hasReviewFlag = paper.questions.some((q) => q.review);
 
-                  return (
-                    <tr
-                      key={paper.id}
-                      onClick={() => onSelectPaper(paper)}
-                      className="group hover:bg-[var(--color-hover)]/45 transition-colors cursor-pointer"
-                    >
-                      <td className="py-4 pl-5 pr-4">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectPaper(paper);
-                          }}
-                          className="text-left text-[14px] font-medium text-[var(--color-fg)] group-hover:text-[var(--color-accent-ink)] transition-colors cursor-pointer"
+                      return (
+                        <tr
+                          key={paper.id}
+                          onClick={() => onSelectPaper(paper)}
+                          className="group hover:bg-[var(--color-hover)]/45 transition-colors cursor-pointer"
                         >
-                          {paper.title}
-                        </button>
-                      </td>
-                      <td className="py-4 px-3 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-2 text-[13px] text-[var(--color-fg)]">
-                          <span className="rounded-[5px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-1.5 py-0.5 text-[11px] font-mono leading-none">
-                            {subjectCode}
-                          </span>
-                          <span>{subjectShort}</span>
-                        </span>
-                      </td>
-                      <td className="py-4 px-3 whitespace-nowrap">
-                        <span className="inline-flex items-center rounded-full bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-2.5 py-0.5 text-[12px] font-medium">
-                          {meta.paperType}
-                        </span>
-                      </td>
-                      <td className="py-4 px-3 whitespace-nowrap font-mono text-[13px] text-[var(--color-muted)] tabular-nums">
-                        ×{meta.difficultyMultiplier.toFixed(2)}
-                      </td>
-                      <td className="py-4 px-3 whitespace-nowrap text-right text-[13px] text-[var(--color-muted)] tabular-nums">
-                        {paper.marksAwarded} / {paper.maxMarks}
-                      </td>
-                      <td className="py-4 pl-3 pr-5 whitespace-nowrap text-right">
+                          <td className="py-4 pl-5 pr-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectPaper(paper);
+                                }}
+                                className="text-left text-[14px] font-medium text-[var(--color-fg)] group-hover:text-[var(--color-accent-ink)] transition-colors cursor-pointer"
+                              >
+                                {paper.title}
+                              </button>
+                              {unscoredCount === 0 && hasReviewFlag && (
+                                <span className="inline-flex items-center rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] px-2 py-0.5 text-[11px] font-medium">
+                                  Check marks
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-4 px-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-2 text-[13px] text-[var(--color-fg)]">
+                              <span className="rounded-[5px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-1.5 py-0.5 text-[11px] font-mono leading-none">
+                                {subjectCode}
+                              </span>
+                              <span>{subjectShort}</span>
+                            </span>
+                          </td>
+                          <td className="py-4 px-3 whitespace-nowrap">
+                            <span className="inline-flex items-center rounded-full bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-2.5 py-0.5 text-[12px] font-medium">
+                              {meta.paperType}
+                            </span>
+                          </td>
+                          <td className="py-4 px-3 whitespace-nowrap text-[13px] text-[var(--color-muted)] tabular-nums">
+                            {formatShortDate(paper.createdAt)}
+                          </td>
+                          <td className="py-4 px-3 whitespace-nowrap text-right text-[13px] text-[var(--color-muted)] tabular-nums">
+                            {formatMarksFraction(paper.marks, paper.max)}
+                          </td>
+                          <td className="py-4 pl-3 pr-5 whitespace-nowrap text-right">
+                            <div className="inline-flex flex-col items-end">
+                              <span
+                                className={`inline-flex items-center justify-center rounded-full px-2.5 py-0.5 text-[12px] font-medium tabular-nums ${getScoreBadgeClasses(
+                                  pct
+                                )}`}
+                              >
+                                {pct !== null
+                                  ? `${pct.toFixed(1)}%`
+                                  : paper.marks === null
+                                    ? '?'
+                                    : formatMarksFraction(paper.marks, paper.max)}
+                              </span>
+                              {unscoredCount > 0 && (
+                                <span className="text-[11px] text-[var(--color-warning-ink)] mt-0.5">
+                                  {unscoredCount} of {questionCount} questions need checking
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Mobile Stacked Paper Cards */}
+            <div className="sm:hidden space-y-3">
+              {papers.map((paper) => {
+                const meta = inferPaperMetadata(paper);
+                const subjectCode = getSubjectCode(paper.subject);
+                const pct = getPaperPercentage(paper);
+                const unscoredCount = paper.unscored ?? 0;
+                const questionCount = paper.questions.length;
+                const hasReviewFlag = paper.questions.some((q) => q.review);
+
+                return (
+                  <button
+                    key={paper.id}
+                    type="button"
+                    onClick={() => onSelectPaper(paper)}
+                    className="w-full text-left rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 hover:bg-[var(--color-hover)]/45 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-[15px] font-medium text-[var(--color-fg)] leading-snug">
+                        {paper.title}
+                      </span>
+                      <div className="shrink-0 flex flex-col items-end">
                         <span
-                          className={`inline-flex items-center justify-center rounded-full px-2.5 py-0.5 text-[12px] font-medium tabular-nums ${getScoreBadgeClasses(
-                            paper.percentage
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-medium tabular-nums ${getScoreBadgeClasses(
+                            pct
                           )}`}
                         >
-                          {paper.percentage.toFixed(1)}%
+                          {pct !== null
+                            ? `${pct.toFixed(1)}%`
+                            : paper.marks === null
+                              ? '?'
+                              : formatMarksFraction(paper.marks, paper.max)}
                         </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                        {unscoredCount > 0 && (
+                          <span className="text-[11px] text-[var(--color-warning-ink)] mt-0.5 text-right">
+                            {unscoredCount} of {questionCount} questions need checking
+                          </span>
+                        )}
+                      </div>
+                    </div>
 
-        {/* Mobile Stacked Paper Cards */}
-        <div className="sm:hidden space-y-3">
-          {papers.map((paper) => {
-            const meta = inferPaperMetadata(paper);
-            const subjectCode = getSubjectCode(paper.subject);
-
-            return (
-              <button
-                key={paper.id}
-                type="button"
-                onClick={() => onSelectPaper(paper)}
-                className="w-full text-left rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 hover:bg-[var(--color-hover)]/45 transition-colors cursor-pointer"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <span className="text-[15px] font-medium text-[var(--color-fg)] leading-snug">
-                    {paper.title}
-                  </span>
-                  <span
-                    className={`shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-medium tabular-nums ${getScoreBadgeClasses(
-                      paper.percentage
-                    )}`}
-                  >
-                    {paper.percentage.toFixed(1)}%
-                  </span>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between gap-2 text-[12px] text-[var(--color-muted)]">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-[5px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-1.5 py-0.5 text-[11px] font-mono leading-none">
-                      {subjectCode}
-                    </span>
-                    <span className="tabular-nums">
-                      {meta.paperType} · ×{meta.difficultyMultiplier.toFixed(2)}
-                    </span>
-                  </div>
-                  <span className="tabular-nums">
-                    {paper.marksAwarded} / {paper.maxMarks}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                    <div className="mt-3 flex items-center justify-between gap-2 text-[12px] text-[var(--color-muted)]">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="rounded-[5px] bg-[var(--color-sand-soft)] text-[var(--color-sand-ink)] px-1.5 py-0.5 text-[11px] font-mono leading-none">
+                          {subjectCode}
+                        </span>
+                        <span>
+                          {meta.paperType} · {formatShortDate(paper.createdAt)}
+                        </span>
+                        {unscoredCount === 0 && hasReviewFlag && (
+                          <span className="rounded-full bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)] px-2 py-0.5 text-[11px] font-medium">
+                            Check marks
+                          </span>
+                        )}
+                      </div>
+                      <span className="tabular-nums shrink-0">
+                        {formatMarksFraction(paper.marks, paper.max)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
       </section>
     </div>
   );
