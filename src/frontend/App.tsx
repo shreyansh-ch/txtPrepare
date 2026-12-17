@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { EASE_OUT, SmoothCollapse, VIEW_TRANSITION } from './components/motionPresets';
 import {
   deleteLoggedPaper,
   filterPapersBySubject,
@@ -18,8 +20,9 @@ import {
   type StatsResponse,
   type SubjectFilter,
 } from '../backend';
+import { ContactModal, SUPPORT_EMAIL } from './components/ContactModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { Header, type WorkspaceView } from './components/Header';
+import { Header, type ThemePreference, type WorkspaceView } from './components/Header';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PaperDetailDrawer } from './components/PaperDetailDrawer';
 import { AuthGate } from './pages/AuthGate';
@@ -56,10 +59,27 @@ function WorkspaceShell() {
   const [profileReady, setProfileReady] = useState<boolean>(false);
   const [userName, setUserName] = useState<string | null>(null);
 
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof document === 'undefined') return false;
-    return document.documentElement.classList.contains('dark');
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() => {
+    if (typeof window === 'undefined') return 'system';
+    try {
+      const forced = new URLSearchParams(window.location.search).get('theme');
+      if (forced === 'dark' || forced === 'light') return forced;
+      const stored = localStorage.getItem('txtmaths_theme');
+      if (stored === 'dark' || stored === 'light' || stored === 'system') return stored;
+    } catch {
+      // ignore storage errors
+    }
+    return 'system';
   });
+
+  const [systemIsDark, setSystemIsDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+
+  const isDark = themePreference === 'system' ? systemIsDark : themePreference === 'dark';
+
+  const [contactOpen, setContactOpen] = useState<boolean>(false);
 
   const [activeView, setActiveView] = useState<WorkspaceView>(() => getInitialWorkspaceView());
   const [selectedPaperId, setSelectedPaperId] = useState<string | null>(null);
@@ -98,26 +118,38 @@ function WorkspaceShell() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
-  const handleSetTheme = useCallback((dark: boolean) => {
-    setIsDark(dark);
-    if (dark) {
-      document.documentElement.classList.add('dark');
-      try {
-        localStorage.setItem('txtmaths_theme', 'dark');
-      } catch {
-        // ignore storage errors
-      }
-    } else {
-      document.documentElement.classList.remove('dark');
-      try {
-        localStorage.setItem('txtmaths_theme', 'light');
-      } catch {
-        // ignore storage errors
-      }
-    }
+  // Listen to OS / browser theme changes so 'system' stays live-synced
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    setSystemIsDark(media.matches);
+    const onChange = (event: MediaQueryListEvent) => {
+      setSystemIsDark(event.matches);
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  // Apply resolved light/dark class and theme-color meta tag
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('dark', isDark);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', dark ? '#0F1622' : '#F1F5F8');
+      metaTheme.setAttribute('content', isDark ? '#0F1622' : '#F1F5F8');
+    }
+  }, [isDark]);
+
+  const handleSetThemePreference = useCallback((pref: ThemePreference) => {
+    setThemePreference(pref);
+    try {
+      if (pref === 'system') {
+        localStorage.removeItem('txtmaths_theme');
+      } else {
+        localStorage.setItem('txtmaths_theme', pref);
+      }
+    } catch {
+      // ignore storage errors
     }
   }, []);
 
@@ -394,39 +426,67 @@ function WorkspaceShell() {
   }
 
   if (!session) {
-    if (unauthView === 'auth') {
-      return (
-        <AuthGate
-          initialMode={authInitialMode}
-          onBack={() => {
-            setUnauthView('landing');
-            window.scrollTo({ top: 0, behavior: 'instant' });
-          }}
-        />
-      );
-    }
-
     return (
-      <LandingPage
-        onGetStarted={(mode) => {
-          setAuthInitialMode(mode);
-          setUnauthView('auth');
-          window.scrollTo({ top: 0, behavior: 'instant' });
-        }}
-      />
+      <AnimatePresence mode="wait">
+        {unauthView === 'auth' ? (
+          <motion.div
+            key="unauth-auth"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: EASE_OUT }}
+          >
+            <AuthGate
+              initialMode={authInitialMode}
+              onBack={() => {
+                setUnauthView('landing');
+                window.scrollTo({ top: 0, behavior: 'instant' });
+              }}
+            />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="unauth-landing"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: EASE_OUT }}
+          >
+            <LandingPage
+              onGetStarted={(mode) => {
+                setAuthInitialMode(mode);
+                setUnauthView('auth');
+                window.scrollTo({ top: 0, behavior: 'instant' });
+              }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     );
   }
 
   if (!userName) {
     const suggestedFirstName = session.displayName ? session.displayName.split(' ')[0] : '';
     return (
-      <NameOnboarding
-        initialName={suggestedFirstName}
-        onComplete={handleCompleteOnboarding}
-        onSignOut={handleSignOut}
-      />
+      <motion.div
+        key="onboarding"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: EASE_OUT }}
+      >
+        <NameOnboarding
+          initialName={suggestedFirstName}
+          onComplete={handleCompleteOnboarding}
+          onSignOut={handleSignOut}
+        />
+      </motion.div>
     );
   }
+
+  const showTopApiError = Boolean(
+    apiError &&
+      !(activeView === 'dashboard' && !loadingPapers && papers.length === 0 && papersError)
+  );
 
   return (
     <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-fg)] flex flex-col">
@@ -435,57 +495,79 @@ function WorkspaceShell() {
         onSelectView={handleSelectView}
         userName={userName}
         userEmail={session.email}
+        themePreference={themePreference}
         isDark={isDark}
-        onSetTheme={handleSetTheme}
+        onSetThemePreference={handleSetThemePreference}
+        onOpenContact={() => setContactOpen(true)}
         onSignOut={handleSignOut}
       />
 
-      {apiError &&
-        !(activeView === 'dashboard' && !loadingPapers && papers.length === 0 && papersError) && (
+      <SmoothCollapse open={showTopApiError}>
         <div role="alert" className="max-w-[1040px] w-full mx-auto px-4 sm:px-6 pt-4">
           <div className="rounded-[10px] px-4 py-3 text-[13px] text-[var(--color-red-ink)] bg-[var(--color-red-soft)] flex flex-wrap items-center justify-between gap-3">
             <span>{apiError}</span>
             <button
               type="button"
               onClick={handleRetrySync}
-              className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-line)] px-3 h-[34px] text-[12.5px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
+              className="tm-press inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-line)] px-3 h-[34px] text-[12.5px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" strokeWidth={1.7} />
               Retry
             </button>
           </div>
         </div>
-      )}
+      </SmoothCollapse>
 
       <main className="flex-1">
-        {activeView === 'upload' ? (
-          <UploadPage onSubmitPaper={handleUploadAndGrade} />
-        ) : activeView === 'material' ? (
-          <MaterialPage
-            papers={papers}
-            weakChapters={stats?.weakChapters ?? []}
-            initialChapterKey={materialFocusChapter}
-            onConsumedInitialChapter={() => setMaterialFocusChapter(null)}
-          />
-        ) : (
-          <DashboardPage
-            userName={userName}
-            papers={filteredPapers}
-            totalPapersCount={papers.length}
-            stats={stats}
-            subjectFilter={subjectFilter}
-            onChangeSubjectFilter={setSubjectFilter}
-            loadingPapers={loadingPapers}
-            loadingStats={loadingStats}
-            loadError={papersError}
-            onRetry={handleRetrySync}
-            onSelectPaper={(paper) => setSelectedPaperId(paper.id)}
-            onNavigateUpload={() => handleSelectView('upload')}
-            onNavigateMaterial={() => handleSelectView('material')}
-            onOpenMaterialChapter={handleOpenMaterialChapter}
-          />
-        )}
+        <AnimatePresence mode="wait">
+          {activeView === 'upload' ? (
+            <motion.div key="view-upload" {...VIEW_TRANSITION}>
+              <UploadPage onSubmitPaper={handleUploadAndGrade} />
+            </motion.div>
+          ) : activeView === 'material' ? (
+            <motion.div key="view-material" {...VIEW_TRANSITION}>
+              <MaterialPage
+                papers={papers}
+                weakChapters={stats?.weakChapters ?? []}
+                initialChapterKey={materialFocusChapter}
+                onConsumedInitialChapter={() => setMaterialFocusChapter(null)}
+              />
+            </motion.div>
+          ) : (
+            <motion.div key="view-dashboard" {...VIEW_TRANSITION}>
+              <DashboardPage
+                userName={userName}
+                papers={filteredPapers}
+                totalPapersCount={papers.length}
+                stats={stats}
+                subjectFilter={subjectFilter}
+                onChangeSubjectFilter={setSubjectFilter}
+                loadingPapers={loadingPapers}
+                loadingStats={loadingStats}
+                loadError={papersError}
+                onRetry={handleRetrySync}
+                onSelectPaper={(paper) => setSelectedPaperId(paper.id)}
+                onNavigateUpload={() => handleSelectView('upload')}
+                onNavigateMaterial={() => handleSelectView('material')}
+                onOpenMaterialChapter={handleOpenMaterialChapter}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
+
+      <footer className="w-full border-t border-[var(--color-line)]/50 mt-auto">
+        <div className="max-w-[1040px] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[var(--color-muted)]">
+          <span>Faced a bug or issue on txtMaths?</span>
+          <button
+            type="button"
+            onClick={() => setContactOpen(true)}
+            className="font-medium text-[var(--color-fg)] hover:underline underline-offset-[3px] transition-colors cursor-pointer"
+          >
+            Contact {SUPPORT_EMAIL}
+          </button>
+        </div>
+      </footer>
 
       <PaperDetailDrawer
         paper={selectedPaper}
@@ -499,15 +581,19 @@ function WorkspaceShell() {
           handleSelectView('upload');
         }}
       />
+
+      <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
     </div>
   );
 }
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <WorkspaceShell />
-      <OfflineIndicator />
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <WorkspaceShell />
+        <OfflineIndicator />
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

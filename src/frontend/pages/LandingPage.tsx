@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Check, FileText, Minus, Plus, X } from 'lucide-react';
-import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
+import { Check, FileText, Plus, X } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+  EASE_OUT,
+  SmoothCollapse,
+  SPRING_GENTLE,
+  SPRING_SNAPPY,
+  VIEWPORT_ONCE,
+} from '../components/motionPresets';
+import { ContactModal } from '../components/ContactModal';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { TxtMathsMark, TxtPrepareLogo } from '../components/TxtPrepareLogo';
 
@@ -9,9 +17,7 @@ interface LandingPageProps {
 }
 
 type PreviewTab = 'dashboard' | 'marking' | 'syllabus';
-type LegalModal = 'privacy' | 'terms' | 'contact' | null;
-
-const EASE_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
+type LegalModal = 'privacy' | 'terms' | null;
 
 const PREVIEW_TABS: ReadonlyArray<{ id: PreviewTab; label: string }> = [
   { id: 'dashboard', label: 'Dashboard' },
@@ -122,11 +128,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
   const [previewTab, setPreviewTab] = useState<PreviewTab>('dashboard');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [legalModal, setLegalModal] = useState<LegalModal>(null);
+  const [contactOpen, setContactOpen] = useState(false);
 
   const readinessDisplay = useAnimatedReadiness(previewTab === 'dashboard', 84.1);
 
   return (
-    <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-fg)] flex flex-col">
         {/* Top Bar */}
         <header className="sticky top-0 z-20 w-full bg-[var(--color-bg)]/95 backdrop-blur-md border-b border-[var(--color-line)]/50 pt-[env(safe-area-inset-top)]">
@@ -139,13 +145,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
               <TxtPrepareLogo size="sm" />
             </a>
 
-            <div className="flex items-center gap-5 shrink-0">
+            <div className="flex items-center gap-4 sm:gap-5 shrink-0">
               <a
                 href="#questions"
                 className="hidden sm:inline-flex items-center text-[14px] font-medium text-[var(--color-muted)] hover:text-[var(--color-fg)] transition-colors whitespace-nowrap"
               >
                 Questions
               </a>
+              <button
+                type="button"
+                onClick={() => setContactOpen(true)}
+                className="inline-flex items-center text-[14px] font-medium text-[var(--color-muted)] hover:text-[var(--color-fg)] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Contact
+              </button>
               <PWAInstallButton variant="header" />
               <button
                 type="button"
@@ -249,14 +262,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                     <button
                       type="button"
                       onClick={() => onGetStarted('signup')}
-                      className="inline-flex items-center justify-center h-[46px] px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+                      className="tm-press inline-flex items-center justify-center h-[46px] px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
                     >
                       Create free account
                     </button>
                     <button
                       type="button"
                       onClick={() => onGetStarted('signin')}
-                      className="inline-flex items-center h-[44px] text-[14px] font-medium text-[var(--color-fg)] underline underline-offset-[4px] decoration-[var(--color-line)] hover:decoration-[var(--color-fg)] transition-colors whitespace-nowrap cursor-pointer"
+                      className="tm-press inline-flex items-center h-[44px] text-[14px] font-medium text-[var(--color-fg)] underline underline-offset-[4px] decoration-[var(--color-line)] hover:decoration-[var(--color-fg)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       I already have one
                     </button>
@@ -269,15 +282,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
               </div>
 
               {/* Right Overlapping Marked Paper Cards */}
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: 0.14, ease: EASE_OUT }}
+              <div
                 className="lg:col-span-6 relative pt-2 pb-4 sm:px-4"
                 aria-hidden="true"
               >
                 {/* Upper Back Card */}
-                <div className="ml-auto w-full max-w-[390px] rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 pb-6 tm-shadow-float sm:rotate-[1.5deg] space-y-3">
+                <motion.div
+                  initial={{ opacity: 0, y: 18, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  whileHover={{ y: -4 }}
+                  transition={{ duration: 0.48, delay: 0.12, ease: EASE_OUT }}
+                  className="ml-auto w-full max-w-[390px] rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 pb-6 tm-shadow-float sm:rotate-[1.5deg] space-y-3 will-change-transform"
+                >
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-[12px] text-[var(--color-muted)]">
                       ACS(I) Prelim 2025 · A Maths Paper 2
@@ -301,10 +317,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                       right.
                     </span>
                   </div>
-                </div>
+                </motion.div>
 
                 {/* Lower Front Card */}
-                <div className="relative z-10 -mt-2 sm:-mt-3 mr-auto w-full max-w-[360px] rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 tm-shadow-float sm:-rotate-[1.5deg] space-y-3.5">
+                <motion.div
+                  initial={{ opacity: 0, y: 24, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  whileHover={{ y: -4 }}
+                  transition={{ duration: 0.5, delay: 0.24, ease: EASE_OUT }}
+                  className="relative z-10 -mt-2 sm:-mt-3 mr-auto w-full max-w-[360px] rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 tm-shadow-float sm:-rotate-[1.5deg] space-y-3.5 will-change-transform"
+                >
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-[15px] font-semibold text-[var(--color-fg)]">
@@ -337,8 +359,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                       Binomial expansions
                     </span>
                   </div>
-                </div>
-              </motion.div>
+                </motion.div>
+              </div>
             </div>
           </section>
 
@@ -411,7 +433,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
           </section>
 
           {/* 3. Interactive Product Preview Section */}
-          <section className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20 sm:pb-24">
+          <motion.section
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.4, ease: EASE_OUT }}
+            className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20 sm:pb-24"
+          >
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
               <div className="space-y-1.5">
                 <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
@@ -437,13 +465,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setPreviewTab(tab.id)}
-                      className={`h-9 px-3.5 rounded-[8px] text-[13px] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                      className={`relative h-9 px-3.5 rounded-[8px] text-[13px] font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer ${
                         active
-                          ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]'
+                          ? 'text-[var(--color-fg)]'
                           : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
                       }`}
                     >
-                      {tab.label}
+                      {active && (
+                        <motion.span
+                          layoutId="landing-preview-pill"
+                          transition={SPRING_SNAPPY}
+                          className="absolute inset-0 rounded-[8px] bg-[var(--color-surface)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">{tab.label}</span>
                     </button>
                   );
                 })}
@@ -636,18 +672,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                 )}
               </AnimatePresence>
             </div>
-          </section>
+          </motion.section>
 
           {/* 4. How it works (Surface band) */}
           <section className="bg-[var(--color-surface)] border-y border-[var(--color-line)]/70 py-20 sm:py-24">
             <div className="max-w-[1040px] mx-auto px-5 sm:px-6 space-y-10">
-              <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
+              <motion.h2
+                initial={{ opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={VIEWPORT_ONCE}
+                transition={{ duration: 0.36, ease: EASE_OUT }}
+                className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]"
+              >
                 How it works
-              </h2>
+              </motion.h2>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 {/* 01 */}
-                <div className="flex flex-col justify-between gap-5">
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={VIEWPORT_ONCE}
+                  transition={{ duration: 0.38, delay: 0, ease: EASE_OUT }}
+                  className="flex flex-col justify-between gap-5"
+                >
                   <div className="space-y-2">
                     <span className="text-[12px] font-medium text-[var(--color-muted)] tabular-nums">
                       01
@@ -669,10 +717,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                       14 pages
                     </span>
                   </div>
-                </div>
+                </motion.div>
 
                 {/* 02 */}
-                <div className="flex flex-col justify-between gap-5">
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={VIEWPORT_ONCE}
+                  transition={{ duration: 0.38, delay: 0.07, ease: EASE_OUT }}
+                  className="flex flex-col justify-between gap-5"
+                >
                   <div className="space-y-2">
                     <span className="text-[12px] font-medium text-[var(--color-muted)] tabular-nums">
                       02
@@ -701,10 +755,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                       <span className="text-[var(--color-muted)] tabular-nums">0 / 4</span>
                     </div>
                   </div>
-                </div>
+                </motion.div>
 
                 {/* 03 */}
-                <div className="flex flex-col justify-between gap-5">
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={VIEWPORT_ONCE}
+                  transition={{ duration: 0.38, delay: 0.14, ease: EASE_OUT }}
+                  className="flex flex-col justify-between gap-5"
+                >
                   <div className="space-y-2">
                     <span className="text-[12px] font-medium text-[var(--color-muted)] tabular-nums">
                       03
@@ -725,24 +785,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                       Logarithms strong
                     </span>
                   </div>
-                </div>
+                </motion.div>
               </div>
             </div>
           </section>
 
           {/* 5. The slips it catches */}
           <section className="max-w-[1040px] mx-auto px-5 sm:px-6 py-20 sm:py-24">
-            <div className="space-y-1.5 mb-7">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={VIEWPORT_ONCE}
+              transition={{ duration: 0.36, ease: EASE_OUT }}
+              className="space-y-1.5 mb-7"
+            >
               <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
                 The slips it catches
               </h2>
               <p className="text-[15px] text-[var(--color-muted)]">
                 Small things that quietly cost marks. These are the ones we see most.
               </p>
-            </div>
+            </motion.div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {SLIPS_ITEMS.map((item) => {
+              {SLIPS_ITEMS.map((item, idx) => {
                 const badgeCls =
                   item.tone === 'red'
                     ? 'bg-[var(--color-red-soft)] text-[var(--color-red-ink)]'
@@ -751,9 +817,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                       : 'bg-[var(--color-taupe-soft)] text-[var(--color-taupe-ink)]';
 
                 return (
-                  <div
+                  <motion.div
                     key={item.title}
-                    className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 space-y-2.5"
+                    initial={{ opacity: 0, y: 12 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    whileHover={{ y: -2 }}
+                    viewport={VIEWPORT_ONCE}
+                    transition={{
+                      opacity: { duration: 0.34, delay: idx * 0.045, ease: EASE_OUT },
+                      y: { duration: 0.34, delay: idx * 0.045, ease: EASE_OUT },
+                    }}
+                    className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 space-y-2.5 transition-colors hover:border-[var(--color-muted)]/40"
                   >
                     <span
                       className={`inline-flex items-center px-2 py-0.5 rounded-[6px] text-[11.5px] font-medium ${badgeCls}`}
@@ -766,7 +840,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                     <p className="text-[13px] text-[var(--color-muted)] leading-relaxed">
                       {item.detail}
                     </p>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
@@ -774,12 +848,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
 
           {/* 6. Two subjects, nothing else */}
           <section className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20 sm:pb-24">
-            <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)] mb-7">
+            <motion.h2
+              initial={{ opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={VIEWPORT_ONCE}
+              transition={{ duration: 0.36, ease: EASE_OUT }}
+              className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)] mb-7"
+            >
               Two subjects, nothing else
-            </h2>
+            </motion.h2>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 space-y-4">
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -2 }}
+                viewport={VIEWPORT_ONCE}
+                transition={{ duration: 0.38, ease: EASE_OUT }}
+                className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 space-y-4 transition-colors hover:border-[var(--color-muted)]/40"
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-[19px] font-semibold text-[var(--color-fg)]">E Maths</h3>
@@ -806,9 +893,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                     </li>
                   ))}
                 </ul>
-              </div>
+              </motion.div>
 
-              <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 space-y-4">
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -2 }}
+                viewport={VIEWPORT_ONCE}
+                transition={{ duration: 0.38, delay: 0.08, ease: EASE_OUT }}
+                className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 space-y-4 transition-colors hover:border-[var(--color-muted)]/40"
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-[19px] font-semibold text-[var(--color-fg)]">A Maths</h3>
@@ -835,13 +929,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                     </li>
                   ))}
                 </ul>
-              </div>
+              </motion.div>
             </div>
           </section>
 
           {/* 7. FAQ Section */}
-          <section
+          <motion.section
             id="questions"
+            initial={{ opacity: 0, y: 12 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.38, ease: EASE_OUT }}
             className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20 sm:pb-24 scroll-mt-20"
           >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
@@ -862,37 +960,41 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                         onClick={() => setOpenFaq(isOpen ? null : idx)}
                         className="w-full py-4 flex items-center justify-between gap-4 text-left cursor-pointer group"
                       >
-                        <span className="text-[15px] font-medium text-[var(--color-fg)]">
+                        <span className="text-[15px] font-medium text-[var(--color-fg)] group-hover:opacity-80 transition-opacity">
                           {item.q}
                         </span>
-                        {isOpen ? (
-                          <Minus
-                            className="w-4 h-4 text-[var(--color-muted)] shrink-0"
-                            strokeWidth={1.8}
-                            aria-hidden="true"
-                          />
-                        ) : (
+                        <motion.span
+                          animate={{ rotate: isOpen ? 45 : 0 }}
+                          transition={SPRING_SNAPPY}
+                          className="inline-flex items-center justify-center shrink-0"
+                          aria-hidden="true"
+                        >
                           <Plus
-                            className="w-4 h-4 text-[var(--color-muted)] shrink-0"
+                            className="w-4 h-4 text-[var(--color-muted)]"
                             strokeWidth={1.8}
-                            aria-hidden="true"
                           />
-                        )}
+                        </motion.span>
                       </button>
-                      {isOpen && (
+                      <SmoothCollapse open={isOpen}>
                         <p className="pb-4 text-[14px] text-[var(--color-muted)] leading-[1.65] max-w-[580px]">
                           {item.a}
                         </p>
-                      )}
+                      </SmoothCollapse>
                     </div>
                   );
                 })}
               </div>
             </div>
-          </section>
+          </motion.section>
 
           {/* 8. Bottom CTA Card */}
-          <section className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20">
+          <motion.section
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={VIEWPORT_ONCE}
+            transition={{ duration: 0.4, ease: EASE_OUT }}
+            className="max-w-[1040px] mx-auto px-5 sm:px-6 pb-20"
+          >
             <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-7 sm:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-8">
               <div className="space-y-4 max-w-[460px]">
                 <h2 className="text-[26px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
@@ -906,25 +1008,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                   <button
                     type="button"
                     onClick={() => onGetStarted('signup')}
-                    className="inline-flex items-center justify-center h-[44px] px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+                    className="tm-press inline-flex items-center justify-center h-[44px] px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
                   >
                     Create free account
                   </button>
                   <button
                     type="button"
                     onClick={() => onGetStarted('signin')}
-                    className="inline-flex items-center h-[44px] text-[14px] font-medium text-[var(--color-fg)] underline underline-offset-[4px] decoration-[var(--color-line)] hover:decoration-[var(--color-fg)] transition-colors whitespace-nowrap cursor-pointer"
+                    className="tm-press inline-flex items-center h-[44px] text-[14px] font-medium text-[var(--color-fg)] underline underline-offset-[4px] decoration-[var(--color-line)] hover:decoration-[var(--color-fg)] transition-colors whitespace-nowrap cursor-pointer"
                   >
                     I already have one
                   </button>
                 </div>
               </div>
 
-              <div className="hidden sm:flex items-center justify-center pr-2" aria-hidden="true">
+              <motion.div
+                whileHover={{ rotate: 10, scale: 1.04 }}
+                transition={SPRING_GENTLE}
+                className="hidden sm:flex items-center justify-center pr-2"
+                aria-hidden="true"
+              >
                 <TxtMathsMark className="w-[108px] h-[108px] rotate-[5deg]" />
-              </div>
+              </motion.div>
             </div>
-          </section>
+          </motion.section>
         </main>
 
         {/* Footer */}
@@ -954,7 +1061,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
               </button>
               <button
                 type="button"
-                onClick={() => setLegalModal('contact')}
+                onClick={() => setContactOpen(true)}
                 className="hover:text-[var(--color-fg)] transition-colors cursor-pointer"
               >
                 Contact
@@ -964,7 +1071,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
           </div>
         </footer>
 
-        {/* Privacy / Terms / Contact Dialog */}
+        {/* Privacy / Terms Dialog */}
         <AnimatePresence>
           {legalModal && (
             <div
@@ -990,11 +1097,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
               >
                 <div className="flex items-center justify-between gap-4">
                   <h2 id="legal-modal-title" className="text-[20px] font-semibold tracking-[-0.015em]">
-                    {legalModal === 'privacy'
-                      ? 'Privacy Policy'
-                      : legalModal === 'terms'
-                        ? 'Terms of Use'
-                        : 'Contact'}
+                    {legalModal === 'privacy' ? 'Privacy Policy' : 'Terms of Use'}
                   </h2>
                   <button
                     type="button"
@@ -1008,9 +1111,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
                 <p className="text-[14px] text-[var(--color-muted)] leading-relaxed">
                   {legalModal === 'privacy'
                     ? 'Your uploaded E Maths and A Maths papers are used only to mark your working and calculate your personal readiness score. Only you can access your logged papers, and you can delete any paper at any time.'
-                    : legalModal === 'terms'
-                      ? 'txtMaths is a study companion for Sec 4 students preparing for the 2027 Singapore–Cambridge SEC K310 and K341 syllabuses. Marking guidance is provided for revision and is not affiliated with or endorsed by SEAB.'
-                      : 'Have a question or spotted a marking slip? Sign in and review the flagged mark inside your paper breakdown, or reach out through your school coordinator.'}
+                    : 'txtMaths is a study companion for Sec 4 students preparing for the 2027 Singapore–Cambridge SEC K310 and K341 syllabuses. Marking guidance is provided for revision and is not affiliated with or endorsed by SEAB.'}
                 </p>
                 <div className="pt-2 flex justify-end">
                   <button
@@ -1025,7 +1126,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted }) => {
             </div>
           )}
         </AnimatePresence>
+
+        <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
       </div>
-    </MotionConfig>
   );
 };

@@ -33,14 +33,25 @@
       href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
+    <meta name="color-scheme" content="light dark" />
     <script>
       (function () {
         try {
           var params = new URLSearchParams(window.location.search);
           var forced = params.get('theme');
-          var stored =
-            localStorage.getItem('txtmaths_theme') || localStorage.getItem('txtprepare_theme');
-          var isDark = forced === 'dark' || (!forced && stored === 'dark');
+          var stored = localStorage.getItem('txtmaths_theme');
+          var systemDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark =
+            forced === 'dark'
+              ? true
+              : forced === 'light'
+                ? false
+                : stored === 'dark'
+                  ? true
+                  : stored === 'light'
+                    ? false
+                    : systemDark;
           if (isDark) {
             document.documentElement.classList.add('dark');
           } else {

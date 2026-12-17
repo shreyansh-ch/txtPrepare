@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Info, Loader2, Plus, RefreshCw } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE_OUT, SPRING_GENTLE, SPRING_SNAPPY } from '../components/motionPresets';
 import {
   calculateAveragePaperPercentage,
   countQuestionsForReview,
@@ -385,7 +387,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </p>
         </div>
 
-        <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-9 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, ease: EASE_OUT }}
+          className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-9 grid grid-cols-1 md:grid-cols-12 gap-8 items-center"
+        >
           <div className="md:col-span-6 space-y-4">
             <h2 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.015em] text-[var(--color-fg)]">
               Your first paper is the hardest part
@@ -398,7 +405,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <button
                 type="button"
                 onClick={onNavigateUpload}
-                className="inline-flex items-center justify-center rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] px-5 h-[44px] text-[14px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                className="tm-press inline-flex items-center justify-center rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] px-5 h-[44px] text-[14px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Upload your first paper
               </button>
@@ -428,7 +435,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </p>
             </div>
           </div>
-        </div>
+        </motion.div>
       </div>
     );
   }
@@ -441,19 +448,28 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   return (
     <div className="max-w-[1040px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10 pb-16 space-y-8">
       {/* Greeting */}
-      <div>
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: EASE_OUT }}
+      >
         <h1 className="text-[28px] sm:text-[32px] font-semibold tracking-[-0.02em] text-[var(--color-fg)] leading-tight">
           {greeting}, {userName}.
         </h1>
         <p className="text-[15px] text-[var(--color-muted)] mt-1">
           Here&apos;s where you stand for the 2027 SEC.
         </p>
-      </div>
+      </motion.div>
 
       {/* Top 2-col Readiness + Weak Chapters */}
       <section aria-label="Exam readiness summary" className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Readiness Card */}
-        <div className="lg:col-span-8 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 flex flex-col justify-between gap-5">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.36, delay: 0.04, ease: EASE_OUT }}
+          className="lg:col-span-8 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 flex flex-col justify-between gap-5"
+        >
           <div className="flex items-center justify-between gap-3">
             <span className="text-[13px] font-medium text-[var(--color-muted)]">Readiness</span>
 
@@ -468,15 +484,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <Info className="w-4 h-4" strokeWidth={1.7} />
               </button>
 
-              {tooltipOpen && (
-                <div
-                  role="tooltip"
-                  className="tm-animate-fade tm-shadow-menu absolute right-0 top-9 z-30 w-[270px] sm:w-[300px] rounded-[10px] bg-[#2B4570] text-white px-4 py-3 text-[13px] leading-relaxed"
-                >
-                  Readiness is calculated from your completed full papers for the selected subject
-                  scope.
-                </div>
-              )}
+              <AnimatePresence>
+                {tooltipOpen && (
+                  <motion.div
+                    role="tooltip"
+                    initial={{ opacity: 0, scale: 0.94, y: -4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                    transition={SPRING_GENTLE}
+                    className="origin-top-right tm-shadow-menu absolute right-0 top-9 z-30 w-[270px] sm:w-[300px] rounded-[10px] bg-[#2B4570] text-white px-4 py-3 text-[13px] leading-relaxed"
+                  >
+                    Readiness is calculated from your completed full papers for the selected subject
+                    scope.
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
 
@@ -486,9 +508,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="h-12 w-40 rounded-[8px] bg-[var(--color-sunk)]" />
               ) : readiness !== null ? (
                 <>
-                  <span className="text-[44px] sm:text-[54px] font-semibold tracking-[-0.03em] leading-none text-[var(--color-fg)] tabular-nums">
+                  <motion.span
+                    key={readiness.toFixed(1)}
+                    initial={{ opacity: 0.65, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.24, ease: EASE_OUT }}
+                    className="text-[44px] sm:text-[54px] font-semibold tracking-[-0.03em] leading-none text-[var(--color-fg)] tabular-nums"
+                  >
                     {readiness.toFixed(1)}%
-                  </span>
+                  </motion.span>
                   <span className="inline-flex items-center rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] px-3 py-1 text-[12.5px] font-medium">
                     {getReadinessBandLabel(readiness)}
                   </span>
@@ -513,9 +541,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               }
               aria-label="2027 SEC readiness score"
             >
-              <div
-                className="h-full rounded-full bg-[var(--color-primary)] transition-[width] duration-300"
-                style={{ width: `${readinessBarWidth}%` }}
+              <motion.div
+                className="h-full rounded-full bg-[var(--color-primary)] origin-left"
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: readinessBarWidth / 100 }}
+                transition={{ duration: 0.65, ease: EASE_OUT }}
+                style={{ width: '100%' }}
               />
             </div>
           </div>
@@ -540,10 +571,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </strong>
             </span>
           </div>
-        </div>
+        </motion.div>
 
         {/* Weak Chapters Coral Panel */}
-        <div className="lg:col-span-4 rounded-[12px] bg-[var(--color-weak-panel)] border border-[var(--color-weak-panel-border)] p-6 flex flex-col justify-between gap-4">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.36, delay: 0.1, ease: EASE_OUT }}
+          className="lg:col-span-4 rounded-[12px] bg-[var(--color-weak-panel)] border border-[var(--color-weak-panel-border)] p-6 flex flex-col justify-between gap-4"
+        >
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[15px] font-semibold text-[var(--color-coral-ink)]">
@@ -589,7 +625,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenMaterialChapter(item.materialKey!)}
-                          className="w-full text-left hover:opacity-80 transition-opacity cursor-pointer"
+                          className="w-full text-left hover:translate-x-0.5 hover:opacity-85 transition-[transform,opacity] duration-150 cursor-pointer"
                         >
                           {row}
                         </button>
@@ -611,12 +647,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <button
               type="button"
               onClick={onNavigateMaterial}
-              className="text-[13px] font-semibold text-[var(--color-coral-ink)] underline underline-offset-[4px] decoration-[var(--color-coral-ink)]/45 hover:decoration-[var(--color-coral-ink)] transition-colors cursor-pointer"
+              className="tm-press text-[13px] font-semibold text-[var(--color-coral-ink)] underline underline-offset-[4px] decoration-[var(--color-coral-ink)]/45 hover:decoration-[var(--color-coral-ink)] transition-colors cursor-pointer"
             >
               See these chapters in Material
             </button>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* Your Papers Section */}
@@ -653,13 +689,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onChangeSubjectFilter(tab.id)}
-                    className={`h-[34px] px-3 rounded-[6px] text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`relative h-[34px] px-3 rounded-[6px] text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]'
+                        ? 'text-[var(--color-fg)]'
                         : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
                     }`}
                   >
-                    {tab.label}
+                    {active && (
+                      <motion.span
+                        layoutId="dashboard-subject-pill"
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-[6px] bg-[var(--color-surface)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
                   </button>
                 );
               })}
@@ -668,7 +712,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <button
               type="button"
               onClick={onNavigateUpload}
-              className="inline-flex items-center justify-center gap-1.5 h-[42px] px-4 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[13.5px] font-medium hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+              className="tm-press inline-flex items-center justify-center gap-1.5 h-[42px] px-4 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[13.5px] font-medium hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
               <span>Upload a paper</span>
@@ -677,89 +721,107 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
 
         {papers.length === 0 ? (
-          <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] px-5 py-10 text-center">
+          <motion.div
+            key="empty-filtered"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: EASE_OUT }}
+            className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] px-5 py-10 text-center"
+          >
             <p className="text-[14px] text-[var(--color-muted)]">
               No {subjectFilter === 'Combined' ? '' : `${getSubjectShortLabel(subjectFilter)} `}
               papers logged yet.
             </p>
-          </div>
+          </motion.div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {papers.map((paper) => {
-              const pct = getPaperPercentage(paper);
-              const unscoredCount = paper.unscored ?? 0;
-              const questionCount = paper.questions.length;
-              const markedCount = Math.max(0, questionCount - unscoredCount);
-              const tags = buildPaperCardTags(paper);
+          <motion.div layout className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <AnimatePresence mode="popLayout">
+              {papers.map((paper, idx) => {
+                const pct = getPaperPercentage(paper);
+                const unscoredCount = paper.unscored ?? 0;
+                const questionCount = paper.questions.length;
+                const markedCount = Math.max(0, questionCount - unscoredCount);
+                const tags = buildPaperCardTags(paper);
 
-              return (
-                <article
-                  key={paper.id}
-                  className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 flex flex-col justify-between gap-4 hover:border-[var(--color-muted)]/45 transition-colors"
-                >
-                  <div className="space-y-3.5">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0">
-                        <h3 className="text-[15.5px] font-semibold text-[var(--color-fg)] leading-snug break-words">
-                          {paper.title}
-                        </h3>
-                        <p className="text-[12.5px] text-[var(--color-muted)] mt-0.5 tabular-nums">
-                          Marked {formatShortDate(paper.createdAt)}
-                          {questionCount > 0 &&
-                            (unscoredCount > 0
-                              ? `, ${markedCount} of ${questionCount} questions marked`
-                              : `, ${questionCount} ${questionCount === 1 ? 'question' : 'questions'}`)}
-                        </p>
+                return (
+                  <motion.article
+                    key={paper.id}
+                    layout="position"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.97 }}
+                    whileHover={{ y: -2 }}
+                    transition={{
+                      opacity: { duration: 0.26, delay: Math.min(idx, 6) * 0.035, ease: EASE_OUT },
+                      y: { duration: 0.26, delay: Math.min(idx, 6) * 0.035, ease: EASE_OUT },
+                      layout: { duration: 0.26, ease: EASE_OUT },
+                    }}
+                    className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 flex flex-col justify-between gap-4 hover:border-[var(--color-muted)]/45 transition-colors"
+                  >
+                    <div className="space-y-3.5">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <h3 className="text-[15.5px] font-semibold text-[var(--color-fg)] leading-snug break-words">
+                            {paper.title}
+                          </h3>
+                          <p className="text-[12.5px] text-[var(--color-muted)] mt-0.5 tabular-nums">
+                            Marked {formatShortDate(paper.createdAt)}
+                            {questionCount > 0 &&
+                              (unscoredCount > 0
+                                ? `, ${markedCount} of ${questionCount} questions marked`
+                                : `, ${questionCount} ${questionCount === 1 ? 'question' : 'questions'}`)}
+                          </p>
+                        </div>
+
+                        <span className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.02em] text-[var(--color-fg)] tabular-nums shrink-0 leading-none">
+                          {formatMarksFraction(paper.marks, paper.max)}
+                        </span>
                       </div>
 
-                      <span className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.02em] text-[var(--color-fg)] tabular-nums shrink-0 leading-none">
-                        {formatMarksFraction(paper.marks, paper.max)}
+                      <div className="flex flex-wrap gap-1.5">
+                        {tags.map((tag, tagIdx) => {
+                          const cls =
+                            tag.tone === 'well'
+                              ? 'bg-[var(--color-well-soft)] text-[var(--color-well-ink)]'
+                              : tag.tone === 'coral'
+                                ? 'bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)]'
+                                : tag.tone === 'red'
+                                  ? 'bg-[var(--color-red-soft)] text-[var(--color-red-ink)]'
+                                  : 'bg-[var(--color-taupe-soft)] text-[var(--color-taupe-ink)]';
+                          return (
+                            <span
+                              key={`${tag.label}-${tagIdx}`}
+                              className={`inline-flex items-center px-2.5 py-1 rounded-[8px] text-[12px] font-medium ${cls}`}
+                            >
+                              {tag.label}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onSelectPaper(paper)}
+                        className="tm-press inline-flex items-center justify-center h-[38px] px-4 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[13.5px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        View paper
+                      </button>
+
+                      <span className="text-[12.5px] text-[var(--color-muted)] tabular-nums">
+                        {pct !== null
+                          ? `${pct.toFixed(1)}%`
+                          : paper.marks === null
+                            ? 'Needs checking'
+                            : ''}
                       </span>
                     </div>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {tags.map((tag, idx) => {
-                        const cls =
-                          tag.tone === 'well'
-                            ? 'bg-[var(--color-well-soft)] text-[var(--color-well-ink)]'
-                            : tag.tone === 'coral'
-                              ? 'bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)]'
-                              : tag.tone === 'red'
-                                ? 'bg-[var(--color-red-soft)] text-[var(--color-red-ink)]'
-                                : 'bg-[var(--color-taupe-soft)] text-[var(--color-taupe-ink)]';
-                        return (
-                          <span
-                            key={`${tag.label}-${idx}`}
-                            className={`inline-flex items-center px-2.5 py-1 rounded-[8px] text-[12px] font-medium ${cls}`}
-                          >
-                            {tag.label}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => onSelectPaper(paper)}
-                      className="inline-flex items-center justify-center h-[38px] px-4 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[13.5px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
-                    >
-                      View paper
-                    </button>
-
-                    <span className="text-[12.5px] text-[var(--color-muted)] tabular-nums">
-                      {pct !== null
-                        ? `${pct.toFixed(1)}%`
-                        : paper.marks === null
-                          ? 'Needs checking'
-                          : ''}
-                    </span>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </motion.article>
+                );
+              })}
+            </AnimatePresence>
+          </motion.div>
         )}
       </section>
     </div>

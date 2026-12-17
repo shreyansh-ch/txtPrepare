@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ChevronDown } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE_OUT, SmoothCollapse, SPRING_SNAPPY } from '../components/motionPresets';
 import {
   getFocusChapterNames,
   matchCanonicalChapter,
@@ -242,13 +244,21 @@ export const MaterialPage: React.FC<MaterialPageProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(tab.id)}
-                className={`h-[34px] px-3.5 rounded-[6px] text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative h-[34px] px-3.5 rounded-[6px] text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   active
-                    ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]'
+                    ? 'text-[var(--color-fg)]'
                     : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
                 }`}
               >
-                {tab.label}
+                {active && (
+                  <motion.span
+                    layoutId="material-filter-pill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-[6px] bg-[var(--color-surface)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
@@ -259,146 +269,167 @@ export const MaterialPage: React.FC<MaterialPageProps> = ({
       <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
         {/* Left: Syllabus Strands */}
         <div className="lg:col-span-8 space-y-10">
-          {visibleGroups.map((group) => {
-            const strands = groupChaptersByStrand(group.code, group.chapters);
-            const subjectTitle = group.code === 'K310' ? 'E Maths' : 'A Maths';
+          <AnimatePresence mode="popLayout" initial={false}>
+            {visibleGroups.map((group) => {
+              const strands = groupChaptersByStrand(group.code, group.chapters);
+              const subjectTitle = group.code === 'K310' ? 'E Maths' : 'A Maths';
 
-            return (
-              <section key={group.code} aria-label={`${subjectTitle} ${group.code}`} className="space-y-5">
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-[19px] font-semibold tracking-[-0.015em] text-[var(--color-fg)]">
-                    {subjectTitle}
-                  </h2>
-                  <span className="px-2 py-0.5 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-surface)] text-[11.5px] font-medium text-[var(--color-muted)]">
-                    {group.code}
-                  </span>
-                </div>
+              return (
+                <motion.section
+                  key={group.code}
+                  layout="position"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.24, ease: EASE_OUT }}
+                  aria-label={`${subjectTitle} ${group.code}`}
+                  className="space-y-5"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-[19px] font-semibold tracking-[-0.015em] text-[var(--color-fg)]">
+                      {subjectTitle}
+                    </h2>
+                    <span className="px-2 py-0.5 rounded-[6px] border border-[var(--color-line)] bg-[var(--color-surface)] text-[11.5px] font-medium text-[var(--color-muted)]">
+                      {group.code}
+                    </span>
+                  </div>
 
-                <div className="space-y-5">
-                  {strands.map((strand) => (
-                    <div key={strand.name} className="space-y-2.5">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`w-2 h-2 rounded-[2px] shrink-0 ${strand.dotClass}`}
-                          aria-hidden="true"
-                        />
-                        <h3 className="text-[13px] font-medium text-[var(--color-muted)]">
-                          {strand.name}
-                        </h3>
-                      </div>
+                  <div className="space-y-5">
+                    {strands.map((strand) => (
+                      <div key={strand.name} className="space-y-2.5">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`w-2 h-2 rounded-[2px] shrink-0 ${strand.dotClass}`}
+                            aria-hidden="true"
+                          />
+                          <h3 className="text-[13px] font-medium text-[var(--color-muted)]">
+                            {strand.name}
+                          </h3>
+                        </div>
 
-                      <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] divide-y divide-[var(--color-line)] overflow-hidden">
-                        {strand.chapters.map((chapter) => {
-                          const key = `${group.code}::${chapter.name}`;
-                          const isOpen = openChapters.has(key);
-                          const needsFocus = focusChapters.has(key);
-                          const isStrong = strongChapters.has(key);
-                          const lossInfo = chapterLossInfo.get(key);
+                        <div className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] divide-y divide-[var(--color-line)] overflow-hidden">
+                          {strand.chapters.map((chapter) => {
+                            const key = `${group.code}::${chapter.name}`;
+                            const isOpen = openChapters.has(key);
+                            const needsFocus = focusChapters.has(key);
+                            const isStrong = strongChapters.has(key);
+                            const lossInfo = chapterLossInfo.get(key);
 
-                          return (
-                            <div key={key} id={`chapter-${encodeURIComponent(key)}`}>
-                              <button
-                                type="button"
-                                onClick={() => toggleChapter(key)}
-                                aria-expanded={isOpen}
-                                className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--color-hover)]/45 transition-colors cursor-pointer"
-                              >
-                                <span className="text-[14.5px] font-medium text-[var(--color-fg)] leading-snug">
-                                  {chapter.name}
-                                </span>
+                            return (
+                              <div key={key} id={`chapter-${encodeURIComponent(key)}`}>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleChapter(key)}
+                                  aria-expanded={isOpen}
+                                  className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--color-hover)]/45 transition-colors cursor-pointer"
+                                >
+                                  <span className="text-[14.5px] font-medium text-[var(--color-fg)] leading-snug">
+                                    {chapter.name}
+                                  </span>
 
-                                <span className="flex items-center gap-2.5 shrink-0">
-                                  {needsFocus && (
-                                    <span className="px-2.5 py-0.5 rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] text-[12px] font-medium">
-                                      Needs focus
-                                    </span>
-                                  )}
-                                  {!needsFocus && isStrong && (
-                                    <span className="px-2.5 py-0.5 rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] text-[12px] font-medium">
-                                      Strong
-                                    </span>
-                                  )}
-                                  <ChevronDown
-                                    className={`w-4 h-4 text-[var(--color-muted)] transition-transform duration-150 ${
-                                      isOpen ? 'rotate-180' : ''
-                                    }`}
-                                    strokeWidth={1.7}
-                                  />
-                                </span>
-                              </button>
+                                  <span className="flex items-center gap-2.5 shrink-0">
+                                    {needsFocus && (
+                                      <span className="px-2.5 py-0.5 rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] text-[12px] font-medium">
+                                        Needs focus
+                                      </span>
+                                    )}
+                                    {!needsFocus && isStrong && (
+                                      <span className="px-2.5 py-0.5 rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] text-[12px] font-medium">
+                                        Strong
+                                      </span>
+                                    )}
+                                    <motion.span
+                                      animate={{ rotate: isOpen ? 180 : 0 }}
+                                      transition={SPRING_SNAPPY}
+                                      className="inline-flex items-center justify-center shrink-0"
+                                      aria-hidden="true"
+                                    >
+                                      <ChevronDown
+                                        className="w-4 h-4 text-[var(--color-muted)]"
+                                        strokeWidth={1.7}
+                                      />
+                                    </motion.span>
+                                  </span>
+                                </button>
 
-                              {isOpen && (
-                                <div className="px-5 pb-5 pt-0.5 space-y-4">
-                                  <div>
-                                    <p className="text-[12px] font-medium text-[var(--color-muted)] mb-2">
-                                      Key ideas
-                                    </p>
-                                    <ul className="space-y-1.5">
-                                      {chapter.concepts.map((concept) => (
-                                        <li
-                                          key={concept}
-                                          className="flex items-start gap-2 text-[14px] text-[var(--color-fg)] leading-relaxed"
-                                        >
-                                          <span
-                                            className="text-[var(--color-muted)] shrink-0"
-                                            aria-hidden="true"
-                                          >
-                                            –
-                                          </span>
-                                          <span>{concept}</span>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  </div>
-
-                                  {chapter.formulas.length > 0 && (
+                                <SmoothCollapse open={isOpen}>
+                                  <div className="px-5 pb-5 pt-0.5 space-y-4">
                                     <div>
                                       <p className="text-[12px] font-medium text-[var(--color-muted)] mb-2">
-                                        Formulas
+                                        Key ideas
                                       </p>
-                                      <div className="flex flex-wrap gap-2">
-                                        {chapter.formulas.map((formula) => (
-                                          <span
-                                            key={formula}
-                                            className="inline-block rounded-[8px] bg-[var(--color-sunk)] px-3 py-1.5 text-[13px] font-medium text-[var(--color-fg)] tabular-nums"
+                                      <ul className="space-y-1.5">
+                                        {chapter.concepts.map((concept) => (
+                                          <li
+                                            key={concept}
+                                            className="flex items-start gap-2 text-[14px] text-[var(--color-fg)] leading-relaxed"
                                           >
-                                            {formula}
-                                          </span>
+                                            <span
+                                              className="text-[var(--color-muted)] shrink-0"
+                                              aria-hidden="true"
+                                            >
+                                              –
+                                            </span>
+                                            <span>{concept}</span>
+                                          </li>
                                         ))}
-                                      </div>
+                                      </ul>
                                     </div>
-                                  )}
 
-                                  {needsFocus && lossInfo && lossInfo.marksLost > 0 && (
-                                    <div className="rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] px-3.5 py-2.5 text-[13px] flex items-start gap-2 leading-snug">
-                                      <AlertCircle
-                                        className="w-4 h-4 shrink-0 mt-0.5"
-                                        strokeWidth={1.8}
-                                        aria-hidden="true"
-                                      />
-                                      <span>
-                                        {lossInfo.marksLost}{' '}
-                                        {lossInfo.marksLost === 1 ? 'mark' : 'marks'} lost.
-                                        {lossInfo.sampleNote ? ` ${lossInfo.sampleNote}` : ''}
-                                      </span>
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
+                                    {chapter.formulas.length > 0 && (
+                                      <div>
+                                        <p className="text-[12px] font-medium text-[var(--color-muted)] mb-2">
+                                          Formulas
+                                        </p>
+                                        <div className="flex flex-wrap gap-2">
+                                          {chapter.formulas.map((formula) => (
+                                            <span
+                                              key={formula}
+                                              className="inline-block rounded-[8px] bg-[var(--color-sunk)] px-3 py-1.5 text-[13px] font-medium text-[var(--color-fg)] tabular-nums"
+                                            >
+                                              {formula}
+                                            </span>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {needsFocus && lossInfo && lossInfo.marksLost > 0 && (
+                                      <div className="rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] px-3.5 py-2.5 text-[13px] flex items-start gap-2 leading-snug">
+                                        <AlertCircle
+                                          className="w-4 h-4 shrink-0 mt-0.5"
+                                          strokeWidth={1.8}
+                                          aria-hidden="true"
+                                        />
+                                        <span>
+                                          {lossInfo.marksLost}{' '}
+                                          {lossInfo.marksLost === 1 ? 'mark' : 'marks'} lost.
+                                          {lossInfo.sampleNote ? ` ${lossInfo.sampleNote}` : ''}
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
+                                </SmoothCollapse>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+                    ))}
+                  </div>
+                </motion.section>
+              );
+            })}
+          </AnimatePresence>
         </div>
 
         {/* Right: Your focus list */}
-        <aside className="lg:col-span-4 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-6 space-y-4 lg:sticky lg:top-24">
+        <motion.aside
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.36, delay: 0.08, ease: EASE_OUT }}
+          className="lg:col-span-4 rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-6 space-y-4 lg:sticky lg:top-24"
+        >
           <div className="space-y-1">
             <h2 className="text-[16px] font-semibold text-[var(--color-fg)]">Your focus list</h2>
             <p className="text-[13px] text-[var(--color-muted)] leading-snug">
@@ -431,7 +462,7 @@ export const MaterialPage: React.FC<MaterialPageProps> = ({
                       <button
                         type="button"
                         onClick={() => openAndScrollToChapter(item.key!)}
-                        className="w-full text-left hover:opacity-80 transition-opacity cursor-pointer"
+                        className="w-full text-left hover:translate-x-0.5 hover:opacity-85 transition-[transform,opacity] duration-150 cursor-pointer"
                       >
                         {row}
                       </button>
@@ -451,7 +482,7 @@ export const MaterialPage: React.FC<MaterialPageProps> = ({
           <p className="text-[12px] text-[var(--color-muted)] pt-1 border-t border-[var(--color-line)]">
             Marks lost, summed across papers.
           </p>
-        </aside>
+        </motion.aside>
       </div>
     </div>
   );

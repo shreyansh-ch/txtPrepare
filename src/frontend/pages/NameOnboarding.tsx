@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { motion } from 'motion/react';
+import { EASE_OUT, SmoothCollapse } from '../components/motionPresets';
 import { TxtPrepareLogo } from '../components/TxtPrepareLogo';
 
 interface NameOnboardingProps {
@@ -71,7 +73,10 @@ export const NameOnboarding: React.FC<NameOnboardingProps> = ({
       </header>
 
       <main className="flex-1 flex justify-center px-5 pt-16 sm:pt-28 pb-20">
-        <form
+        <motion.form
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, ease: EASE_OUT }}
           onSubmit={handleSubmit}
           className="w-full max-w-[440px] flex flex-col gap-6"
           noValidate
@@ -101,25 +106,31 @@ export const NameOnboarding: React.FC<NameOnboardingProps> = ({
 
             <p className="text-[13px] text-[var(--color-muted)]">
               Your dashboard will say:{' '}
-              <span className="font-medium text-[var(--color-fg)]">
+              <motion.span
+                key={previewName}
+                initial={{ opacity: 0.6 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.16, ease: EASE_OUT }}
+                className="font-medium text-[var(--color-fg)]"
+              >
                 {greeting}, {previewName}.
-              </span>
+              </motion.span>
             </p>
 
-            {error && (
+            <SmoothCollapse open={Boolean(error)}>
               <div
                 role="alert"
                 className="px-3.5 py-2.5 rounded-[8px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] text-[13px]"
               >
                 {error}
               </div>
-            )}
+            </SmoothCollapse>
 
             <div className="pt-2">
               <button
                 type="submit"
                 disabled={submitting}
-                className="h-[46px] px-7 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-40 transition-opacity duration-150 cursor-pointer"
+                className="tm-press h-[46px] px-7 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-40 transition-opacity duration-150 cursor-pointer"
               >
                 {submitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -129,7 +140,7 @@ export const NameOnboarding: React.FC<NameOnboardingProps> = ({
               </button>
             </div>
           </div>
-        </form>
+        </motion.form>
       </main>
     </div>
   );

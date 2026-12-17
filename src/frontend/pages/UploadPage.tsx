@@ -11,6 +11,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { buildSupportMailto } from '../components/ContactModal';
+import { EASE_OUT, SmoothCollapse, SPRING_SNAPPY } from '../components/motionPresets';
 import {
   buildPageNotes,
   classifyUploadFile,
@@ -253,110 +256,117 @@ const FileBucketCard: React.FC<FileBucketCardProps> = ({
           aria-label={`${label} files`}
           className="divide-y divide-[var(--color-line)] border-t border-b border-[var(--color-line)]"
         >
-          {items.map((item, idx) => {
-            const accepted = isAcceptedUploadFile(item.file);
-            const overSingleLimit = item.file.size > MAX_FILE_BYTES;
-            const badge = getFileExtBadge(item.file);
-            const badgeCls =
-              badge.tone === 'red'
-                ? 'bg-[var(--color-red-soft)] text-[var(--color-red-ink)]'
-                : badge.tone === 'well'
-                  ? 'bg-[var(--color-well-soft)] text-[var(--color-well-ink)]'
-                  : 'bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)]';
+          <AnimatePresence initial={false}>
+            {items.map((item, idx) => {
+              const accepted = isAcceptedUploadFile(item.file);
+              const overSingleLimit = item.file.size > MAX_FILE_BYTES;
+              const badge = getFileExtBadge(item.file);
+              const badgeCls =
+                badge.tone === 'red'
+                  ? 'bg-[var(--color-red-soft)] text-[var(--color-red-ink)]'
+                  : badge.tone === 'well'
+                    ? 'bg-[var(--color-well-soft)] text-[var(--color-well-ink)]'
+                    : 'bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)]';
 
-            return (
-              <li
-                key={item.id}
-                draggable
-                onDragStart={() => setDraggedIndex(idx)}
-                onDragEnd={() => setDraggedIndex(null)}
-                onDragOver={(e) => {
-                  if (draggedIndex !== null) e.preventDefault();
-                }}
-                onDrop={(e) => {
-                  if (draggedIndex !== null && draggedIndex !== idx) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onReorderFiles(draggedIndex, idx);
-                  }
-                  setDraggedIndex(null);
-                }}
-                className="py-3 flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <span
-                    className={`w-9 h-10 rounded-[6px] inline-flex items-end justify-center pb-1.5 text-[10px] font-semibold tracking-wide shrink-0 ${badgeCls}`}
-                    aria-hidden="true"
-                  >
-                    {badge.label}
-                  </span>
-
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-[14px] font-medium truncate leading-snug ${
-                        !accepted
-                          ? 'line-through text-[var(--color-muted)]'
-                          : 'text-[var(--color-fg)]'
-                      }`}
+              return (
+                <motion.li
+                  key={item.id}
+                  layout="position"
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.2, ease: EASE_OUT }}
+                  draggable
+                  onDragStart={() => setDraggedIndex(idx)}
+                  onDragEnd={() => setDraggedIndex(null)}
+                  onDragOver={(e) => {
+                    if (draggedIndex !== null) e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    if (draggedIndex !== null && draggedIndex !== idx) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onReorderFiles(draggedIndex, idx);
+                    }
+                    setDraggedIndex(null);
+                  }}
+                  className="py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <span
+                      className={`w-9 h-10 rounded-[6px] inline-flex items-end justify-center pb-1.5 text-[10px] font-semibold tracking-wide shrink-0 ${badgeCls}`}
+                      aria-hidden="true"
                     >
-                      {item.file.name}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[12px] text-[var(--color-muted)]">
-                      <span className="tabular-nums">{formatBytesCompact(item.file.size)}</span>
-                      {!accepted && (
-                        <span className="px-2 py-0.5 rounded-[6px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] text-[11.5px] font-medium">
-                          Will be skipped: not a PDF or image
-                        </span>
-                      )}
-                      {accepted && overSingleLimit && (
-                        <span className="px-2 py-0.5 rounded-[6px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] text-[11.5px] font-medium">
-                          Over 14 MB
-                        </span>
-                      )}
+                      {badge.label}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-[14px] font-medium truncate leading-snug ${
+                          !accepted
+                            ? 'line-through text-[var(--color-muted)]'
+                            : 'text-[var(--color-fg)]'
+                        }`}
+                      >
+                        {item.file.name}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[12px] text-[var(--color-muted)]">
+                        <span className="tabular-nums">{formatBytesCompact(item.file.size)}</span>
+                        {!accepted && (
+                          <span className="px-2 py-0.5 rounded-[6px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] text-[11.5px] font-medium">
+                            Will be skipped: not a PDF or image
+                          </span>
+                        )}
+                        {accepted && overSingleLimit && (
+                          <span className="px-2 py-0.5 rounded-[6px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] text-[11.5px] font-medium">
+                            Over 14 MB
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onMoveFile(idx, -1)}
-                    disabled={idx === 0}
-                    aria-label={`Move ${item.file.name} up`}
-                    className="w-9 h-9 sm:w-8 sm:h-8 rounded-[8px] inline-flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                  >
-                    <ChevronUp className="w-4 h-4" strokeWidth={1.8} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onMoveFile(idx, 1)}
-                    disabled={idx === items.length - 1}
-                    aria-label={`Move ${item.file.name} down`}
-                    className="w-9 h-9 sm:w-8 sm:h-8 rounded-[8px] inline-flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                  >
-                    <ChevronDown className="w-4 h-4" strokeWidth={1.8} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveFile(item.id)}
-                    aria-label={`Remove ${item.file.name}`}
-                    className="w-9 h-9 sm:w-8 sm:h-8 rounded-[8px] inline-flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-red-ink)] hover:bg-[var(--color-red-soft)] transition-colors cursor-pointer"
-                  >
-                    <X className="w-4 h-4" strokeWidth={1.8} />
-                  </button>
-                </div>
-              </li>
-            );
-          })}
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onMoveFile(idx, -1)}
+                      disabled={idx === 0}
+                      aria-label={`Move ${item.file.name} up`}
+                      className="tm-press w-9 h-9 sm:w-8 sm:h-8 rounded-[8px] inline-flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      <ChevronUp className="w-4 h-4" strokeWidth={1.8} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onMoveFile(idx, 1)}
+                      disabled={idx === items.length - 1}
+                      aria-label={`Move ${item.file.name} down`}
+                      className="tm-press w-9 h-9 sm:w-8 sm:h-8 rounded-[8px] inline-flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-hover)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      <ChevronDown className="w-4 h-4" strokeWidth={1.8} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveFile(item.id)}
+                      aria-label={`Remove ${item.file.name}`}
+                      className="tm-press w-9 h-9 sm:w-8 sm:h-8 rounded-[8px] inline-flex items-center justify-center text-[var(--color-muted)] hover:text-[var(--color-red-ink)] hover:bg-[var(--color-red-soft)] transition-colors cursor-pointer"
+                    >
+                      <X className="w-4 h-4" strokeWidth={1.8} />
+                    </button>
+                  </div>
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
         </ul>
       )}
 
       {/* Desktop dashed dropzone */}
       <div
         onClick={() => generalInputRef.current?.click()}
-        className={`hidden sm:flex items-center justify-between gap-4 rounded-[10px] border border-dashed px-4 py-3.5 cursor-pointer transition-colors ${
+        className={`hidden sm:flex items-center justify-between gap-4 rounded-[10px] border border-dashed px-4 py-3.5 cursor-pointer transition-[border-color,background-color,transform] duration-150 ${
           isDraggingOver
-            ? 'border-[var(--color-primary)] bg-[var(--color-well-soft)]/30'
+            ? 'border-[var(--color-primary)] bg-[var(--color-well-soft)]/35 scale-[1.006]'
             : 'border-[var(--color-line)] hover:border-[var(--color-muted)]/60'
         }`}
       >
@@ -370,7 +380,7 @@ const FileBucketCard: React.FC<FileBucketCardProps> = ({
             e.stopPropagation();
             generalInputRef.current?.click();
           }}
-          className="h-9 px-3.5 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] text-[13px] font-medium text-[var(--color-fg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="tm-press h-9 px-3.5 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] text-[13px] font-medium text-[var(--color-fg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           Choose files
         </button>
@@ -703,297 +713,352 @@ export const UploadPage: React.FC<UploadPageProps> = ({ onSubmitPaper }) => {
       <div className="mt-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Main Column */}
         <div className="lg:col-span-8">
-          {isSubmitting ? (
-            <div
-              className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 space-y-5"
-              role="status"
-              aria-live="polite"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[14px] font-medium text-[var(--color-fg)]">
-                  {statusAnnouncement}
-                </p>
-                <span className="text-[12.5px] text-[var(--color-muted)] tabular-nums shrink-0">
-                  {formatElapsed(elapsedSeconds)}
-                </span>
-              </div>
+          <AnimatePresence mode="wait" initial={false}>
+            {isSubmitting ? (
+              <motion.div
+                key="upload-submitting"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22, ease: EASE_OUT }}
+                className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 space-y-5"
+                role="status"
+                aria-live="polite"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-[14px] font-medium text-[var(--color-fg)]">
+                    {statusAnnouncement}
+                  </p>
+                  <span className="text-[12.5px] text-[var(--color-muted)] tabular-nums shrink-0">
+                    {formatElapsed(elapsedSeconds)}
+                  </span>
+                </div>
 
-              <ol className="space-y-2">
-                {progressSteps.map((stepLabel, idx) => {
-                  const isDone = idx < activeStepIndex;
-                  const isCurrent = idx === activeStepIndex;
+                <ol className="space-y-2">
+                  {progressSteps.map((stepLabel, idx) => {
+                    const isDone = idx < activeStepIndex;
+                    const isCurrent = idx === activeStepIndex;
 
-                  return (
-                    <li
-                      key={stepLabel}
-                      className={`px-3.5 py-3 rounded-[8px] flex items-center justify-between gap-3 transition-colors ${
-                        isCurrent ? 'bg-[var(--color-sunk)]' : ''
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        {isDone ? (
-                          <span className="w-5 h-5 rounded-full bg-[var(--color-well-soft)] text-[var(--color-well-ink)] inline-flex items-center justify-center shrink-0">
-                            <Check className="w-3 h-3" strokeWidth={2.4} />
-                          </span>
-                        ) : isCurrent ? (
-                          <Loader2
-                            className="w-5 h-5 animate-spin text-[var(--color-fg)] shrink-0"
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <span
-                            className="w-5 h-5 rounded-full border border-[var(--color-line)] shrink-0"
+                    return (
+                      <li
+                        key={stepLabel}
+                        className="relative px-3.5 py-3 rounded-[8px] flex items-center justify-between gap-3"
+                      >
+                        {isCurrent && (
+                          <motion.span
+                            layoutId="marking-step-highlight"
+                            transition={SPRING_SNAPPY}
+                            className="absolute inset-0 rounded-[8px] bg-[var(--color-sunk)]"
                             aria-hidden="true"
                           />
                         )}
-                        <span
-                          className={`text-[14px] ${
-                            isCurrent
-                              ? 'font-semibold text-[var(--color-fg)]'
-                              : isDone
-                                ? 'text-[var(--color-fg)]'
-                                : 'text-[var(--color-muted)]'
-                          }`}
-                        >
-                          {stepLabel}
-                        </span>
-                      </div>
+                        <div className="relative z-10 flex items-center gap-3 min-w-0">
+                          {isDone ? (
+                            <motion.span
+                              initial={{ scale: 0.5, opacity: 0 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              transition={SPRING_SNAPPY}
+                              className="w-5 h-5 rounded-full bg-[var(--color-well-soft)] text-[var(--color-well-ink)] inline-flex items-center justify-center shrink-0"
+                            >
+                              <Check className="w-3 h-3" strokeWidth={2.4} />
+                            </motion.span>
+                          ) : isCurrent ? (
+                            <Loader2
+                              className="w-5 h-5 animate-spin text-[var(--color-fg)] shrink-0"
+                              strokeWidth={2}
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <span
+                              className="w-5 h-5 rounded-full border border-[var(--color-line)] shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span
+                            className={`text-[14px] transition-colors ${
+                              isCurrent
+                                ? 'font-semibold text-[var(--color-fg)]'
+                                : isDone
+                                  ? 'text-[var(--color-fg)]'
+                                  : 'text-[var(--color-muted)]'
+                            }`}
+                          >
+                            {stepLabel}
+                          </span>
+                        </div>
 
-                      {isDone && (
-                        <span className="text-[12.5px] text-[var(--color-muted)] shrink-0">
-                          Done
-                        </span>
-                      )}
-                      {isCurrent && (
-                        <span className="text-[12.5px] font-medium text-[var(--color-fg)] shrink-0">
-                          Now
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
+                        {isDone && (
+                          <span className="relative z-10 text-[12.5px] text-[var(--color-muted)] shrink-0">
+                            Done
+                          </span>
+                        )}
+                        {isCurrent && (
+                          <span className="relative z-10 text-[12.5px] font-medium text-[var(--color-fg)] shrink-0">
+                            Now
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
 
-              {stage === 'retrying' && (
-                <div className="rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] px-4 py-3 text-[13.5px] font-medium">
-                  Lost the connection. Trying again…
-                </div>
-              )}
+                <SmoothCollapse open={stage === 'retrying'}>
+                  <div className="rounded-[8px] bg-[var(--color-coral-soft)] text-[var(--color-coral-ink)] px-4 py-3 text-[13.5px] font-medium">
+                    Lost the connection. Trying again…
+                  </div>
+                </SmoothCollapse>
 
-              <p className="text-[13px] text-[var(--color-muted)] leading-relaxed">
-                Waking can take up to 60 seconds, marking up to 2 minutes. If the connection drops,
-                we retry once before showing an error.
-              </p>
+                <p className="text-[13px] text-[var(--color-muted)] leading-relaxed">
+                  Waking can take up to 60 seconds, marking up to 2 minutes. If the connection drops,
+                  we retry once before showing an error.
+                </p>
 
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={handleCancelMarking}
-                  className="h-[40px] px-4 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] text-[13.5px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : serverError ? (
-            <div
-              role="alert"
-              className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-7 space-y-5"
-            >
-              <div className="flex items-start gap-3.5">
-                <span
-                  className="w-10 h-10 rounded-[8px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] inline-flex items-center justify-center shrink-0 mt-0.5"
-                  aria-hidden="true"
-                >
-                  <AlertCircle className="w-5 h-5" strokeWidth={1.8} />
-                </span>
-                <div className="space-y-1 min-w-0">
-                  <h2 className="text-[18px] font-semibold text-[var(--color-fg)]">
-                    Your paper wasn&apos;t marked
-                  </h2>
-                  <p className="text-[14.5px] text-[var(--color-muted)] leading-relaxed break-words">
-                    {serverError}
-                  </p>
-                </div>
-              </div>
-
-              <p className="text-[13px] text-[var(--color-muted)]">
-                Your files are still here: {summaryLine}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => void runMarkingSubmission()}
-                  className="h-[42px] px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
-                >
-                  Try again
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setServerError(null)}
-                  className="h-[42px] px-5 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] text-[14px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer"
-                >
-                  Change files
-                </button>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleStartMarking} className="space-y-5">
-              {activeLimitBanner && (
-                <div
-                  role="alert"
-                  className="rounded-[10px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] px-4 py-3.5 space-y-1"
-                >
-                  <p className="text-[14px] font-semibold">{activeLimitBanner.title}</p>
-                  <p className="text-[13px] leading-relaxed">{activeLimitBanner.detail}</p>
-                </div>
-              )}
-
-              {/* 1. Worksheet or exam paper */}
-              <FileBucketCard
-                stepNumber={1}
-                id="upload-worksheet"
-                label="Worksheet or exam paper"
-                required
-                subtitle="The paper itself, as a PDF or photos of each page."
-                items={worksheetItems}
-                onAddFiles={(files) => addToBucket(setWorksheetItems, files, true)}
-                onRemoveFile={(id) => removeFromBucket(setWorksheetItems, id)}
-                onMoveFile={(idx, dir) => moveInBucket(setWorksheetItems, idx, dir)}
-                onReorderFiles={(from, to) => reorderInBucket(setWorksheetItems, from, to)}
-              />
-
-              {/* 2. Your working */}
-              <FileBucketCard
-                stepNumber={2}
-                id="upload-working"
-                label="Your working"
-                subtitle="Did your working on separate paper? Add photos of it here."
-                items={workingItems}
-                onAddFiles={(files) => addToBucket(setWorkingItems, files)}
-                onRemoveFile={(id) => removeFromBucket(setWorkingItems, id)}
-                onMoveFile={(idx, dir) => moveInBucket(setWorkingItems, idx, dir)}
-                onReorderFiles={(from, to) => reorderInBucket(setWorkingItems, from, to)}
-              />
-
-              {/* 3. Answer key */}
-              <FileBucketCard
-                stepNumber={3}
-                id="upload-answers"
-                label="Answer key"
-                subtitle="If you have the answers on separate pages."
-                wellTip="Answers already at the back of the worksheet? Skip this. We'll find them there."
-                items={answerItems}
-                onAddFiles={(files) => addToBucket(setAnswerItems, files)}
-                onRemoveFile={(id) => removeFromBucket(setAnswerItems, id)}
-                onMoveFile={(idx, dir) => moveInBucket(setAnswerItems, idx, dir)}
-                onReorderFiles={(from, to) => reorderInBucket(setAnswerItems, from, to)}
-              />
-
-              {/* 4. Paper name & Subject */}
-              <section className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-[14px] font-semibold text-[var(--color-fg)]">Subject</span>
-                  <div
-                    role="radiogroup"
-                    aria-label="Paper subject"
-                    className="inline-flex p-1 rounded-[8px] bg-[var(--color-sunk)]"
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={handleCancelMarking}
+                    className="tm-press h-[40px] px-4 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] text-[13.5px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer"
                   >
-                    {(
-                      [
-                        { value: 'E Maths', label: 'E Maths' },
-                        { value: 'A Maths', label: 'A Maths' },
-                      ] as const
-                    ).map((option) => {
-                      const selected = subject === option.value;
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          onClick={() => {
-                            manualSubjectRef.current = true;
-                            setSubject(option.value);
-                          }}
-                          className={`h-[34px] px-3.5 rounded-[6px] text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                            selected
-                              ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]'
-                              : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
-                          }`}
-                        >
-                          {option.label}
-                        </button>
-                      );
+                    Cancel
+                  </button>
+                </div>
+              </motion.div>
+            ) : serverError ? (
+              <motion.div
+                key="upload-server-error"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22, ease: EASE_OUT }}
+                role="alert"
+                className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-7 space-y-5"
+              >
+                <div className="flex items-start gap-3.5">
+                  <span
+                    className="w-10 h-10 rounded-[8px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] inline-flex items-center justify-center shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  >
+                    <AlertCircle className="w-5 h-5" strokeWidth={1.8} />
+                  </span>
+                  <div className="space-y-1 min-w-0">
+                    <h2 className="text-[18px] font-semibold text-[var(--color-fg)]">
+                      Your paper wasn&apos;t marked
+                    </h2>
+                    <p className="text-[14.5px] text-[var(--color-muted)] leading-relaxed break-words">
+                      {serverError}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-[13px] text-[var(--color-muted)]">
+                  Your files are still here: {summaryLine}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void runMarkingSubmission()}
+                    className="tm-press h-[42px] px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                  >
+                    Try again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setServerError(null)}
+                    className="tm-press h-[42px] px-5 rounded-[8px] border border-[var(--color-line)] bg-[var(--color-surface)] hover:bg-[var(--color-hover)] text-[14px] font-medium text-[var(--color-fg)] transition-colors cursor-pointer"
+                  >
+                    Change files
+                  </button>
+                  <a
+                    href={buildSupportMailto({
+                      subject: 'txtMaths — Upload / marking issue',
+                      details: serverError,
                     })}
-                  </div>
+                    className="inline-flex items-center h-[42px] px-2 text-[13.5px] font-medium text-[var(--color-muted)] hover:text-[var(--color-fg)] underline underline-offset-[4px] decoration-[var(--color-line)] hover:decoration-[var(--color-fg)] transition-colors"
+                  >
+                    Report this issue
+                  </a>
                 </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <label
-                      htmlFor="paper-name-input"
-                      className="text-[14px] font-semibold text-[var(--color-fg)]"
+              </motion.div>
+            ) : (
+              <motion.form
+                key="upload-form"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22, ease: EASE_OUT }}
+                onSubmit={handleStartMarking}
+                className="space-y-5"
+              >
+                <SmoothCollapse open={Boolean(activeLimitBanner)}>
+                  {activeLimitBanner && (
+                    <div
+                      role="alert"
+                      className="rounded-[10px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] px-4 py-3.5 space-y-1"
                     >
-                      Paper name{' '}
-                      <span className="font-normal text-[var(--color-muted)]">Optional</span>
-                    </label>
-                    <span className="text-[12px] text-[var(--color-muted)] tabular-nums">
-                      {paperTitle.length} / {MAX_TITLE_LENGTH}
-                    </span>
-                  </div>
-                  <input
-                    id="paper-name-input"
-                    type="text"
-                    maxLength={MAX_TITLE_LENGTH}
-                    value={paperTitle}
-                    onChange={(e) => setPaperTitle(e.target.value)}
-                    placeholder="e.g. Evergreen Sec 3 WA3 Revision"
-                    className="tm-input"
-                  />
-                  <p className="text-[12.5px] text-[var(--color-muted)]">
-                    Leave blank to use the printed title. Up to {MAX_TITLE_LENGTH} characters. You
-                    can change it later.
-                  </p>
-                </div>
-              </section>
-
-              {/* Bottom Summary + Primary Submit Bar */}
-              <div className="rounded-[12px] bg-[var(--color-sunk)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1 min-w-0">
-                  <p className="text-[13px] font-semibold text-[var(--color-fg)] leading-snug">
-                    {summaryLine}
-                  </p>
-                  {unsupportedFiles.length > 0 ? (
-                    <p className="text-[12.5px] text-[var(--color-muted)]">
-                      {unsupportedFiles.map((f) => f.name).join(', ')}{' '}
-                      {unsupportedFiles.length === 1 ? 'will' : 'will'} be skipped: not a PDF or
-                      image.
-                    </p>
-                  ) : (
-                    <p className="text-[12.5px] text-[var(--color-muted)]">
-                      Photos are resized automatically before upload. Max 14 MB total, up to 30
-                      files.
-                    </p>
+                      <p className="text-[14px] font-semibold">{activeLimitBanner.title}</p>
+                      <p className="text-[13px] leading-relaxed">{activeLimitBanner.detail}</p>
+                    </div>
                   )}
-                </div>
+                </SmoothCollapse>
 
-                <button
-                  type="submit"
-                  disabled={worksheetItems.length === 0 || Boolean(liveLimitWarning)}
-                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center h-[44px] px-6 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-                >
-                  Mark my paper
-                </button>
-              </div>
-            </form>
-          )}
+                {/* 1. Worksheet or exam paper */}
+                <FileBucketCard
+                  stepNumber={1}
+                  id="upload-worksheet"
+                  label="Worksheet or exam paper"
+                  required
+                  subtitle="The paper itself, as a PDF or photos of each page."
+                  items={worksheetItems}
+                  onAddFiles={(files) => addToBucket(setWorksheetItems, files, true)}
+                  onRemoveFile={(id) => removeFromBucket(setWorksheetItems, id)}
+                  onMoveFile={(idx, dir) => moveInBucket(setWorksheetItems, idx, dir)}
+                  onReorderFiles={(from, to) => reorderInBucket(setWorksheetItems, from, to)}
+                />
+
+                {/* 2. Your working */}
+                <FileBucketCard
+                  stepNumber={2}
+                  id="upload-working"
+                  label="Your working"
+                  subtitle="Did your working on separate paper? Add photos of it here."
+                  items={workingItems}
+                  onAddFiles={(files) => addToBucket(setWorkingItems, files)}
+                  onRemoveFile={(id) => removeFromBucket(setWorkingItems, id)}
+                  onMoveFile={(idx, dir) => moveInBucket(setWorkingItems, idx, dir)}
+                  onReorderFiles={(from, to) => reorderInBucket(setWorkingItems, from, to)}
+                />
+
+                {/* 3. Answer key */}
+                <FileBucketCard
+                  stepNumber={3}
+                  id="upload-answers"
+                  label="Answer key"
+                  subtitle="If you have the answers on separate pages."
+                  wellTip="Answers already at the back of the worksheet? Skip this. We'll find them there."
+                  items={answerItems}
+                  onAddFiles={(files) => addToBucket(setAnswerItems, files)}
+                  onRemoveFile={(id) => removeFromBucket(setAnswerItems, id)}
+                  onMoveFile={(idx, dir) => moveInBucket(setAnswerItems, idx, dir)}
+                  onReorderFiles={(from, to) => reorderInBucket(setAnswerItems, from, to)}
+                />
+
+                {/* 4. Paper name & Subject */}
+                <section className="rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-[14px] font-semibold text-[var(--color-fg)]">Subject</span>
+                    <div
+                      role="radiogroup"
+                      aria-label="Paper subject"
+                      className="inline-flex p-1 rounded-[8px] bg-[var(--color-sunk)]"
+                    >
+                      {(
+                        [
+                          { value: 'E Maths', label: 'E Maths' },
+                          { value: 'A Maths', label: 'A Maths' },
+                        ] as const
+                      ).map((option) => {
+                        const selected = subject === option.value;
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => {
+                              manualSubjectRef.current = true;
+                              setSubject(option.value);
+                            }}
+                            className={`relative h-[34px] px-3.5 rounded-[6px] text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                              selected
+                                ? 'text-[var(--color-fg)]'
+                                : 'text-[var(--color-muted)] hover:text-[var(--color-fg)]'
+                            }`}
+                          >
+                            {selected && (
+                              <motion.span
+                                layoutId="upload-subject-pill"
+                                transition={SPRING_SNAPPY}
+                                className="absolute inset-0 rounded-[6px] bg-[var(--color-surface)] shadow-[0_1px_2px_rgba(43,69,112,0.08)]"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="relative z-10">{option.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <label
+                        htmlFor="paper-name-input"
+                        className="text-[14px] font-semibold text-[var(--color-fg)]"
+                      >
+                        Paper name{' '}
+                        <span className="font-normal text-[var(--color-muted)]">Optional</span>
+                      </label>
+                      <span className="text-[12px] text-[var(--color-muted)] tabular-nums">
+                        {paperTitle.length} / {MAX_TITLE_LENGTH}
+                      </span>
+                    </div>
+                    <input
+                      id="paper-name-input"
+                      type="text"
+                      maxLength={MAX_TITLE_LENGTH}
+                      value={paperTitle}
+                      onChange={(e) => setPaperTitle(e.target.value)}
+                      placeholder="e.g. Evergreen Sec 3 WA3 Revision"
+                      className="tm-input"
+                    />
+                    <p className="text-[12.5px] text-[var(--color-muted)]">
+                      Leave blank to use the printed title. Up to {MAX_TITLE_LENGTH} characters. You
+                      can change it later.
+                    </p>
+                  </div>
+                </section>
+
+                {/* Bottom Summary + Primary Submit Bar */}
+                <div className="rounded-[12px] bg-[var(--color-sunk)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-[13px] font-semibold text-[var(--color-fg)] leading-snug">
+                      {summaryLine}
+                    </p>
+                    {unsupportedFiles.length > 0 ? (
+                      <p className="text-[12.5px] text-[var(--color-muted)]">
+                        {unsupportedFiles.map((f) => f.name).join(', ')}{' '}
+                        {unsupportedFiles.length === 1 ? 'will' : 'will'} be skipped: not a PDF or
+                        image.
+                      </p>
+                    ) : (
+                      <p className="text-[12.5px] text-[var(--color-muted)]">
+                        Photos are resized automatically before upload. Max 14 MB total, up to 30
+                        files.
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={worksheetItems.length === 0 || Boolean(liveLimitWarning)}
+                    className="tm-press w-full sm:w-auto shrink-0 inline-flex items-center justify-center h-[44px] px-6 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[14px] font-medium hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                  >
+                    Mark my paper
+                  </button>
+                </div>
+              </motion.form>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Right "Before you upload" Sidebar */}
-        <aside className="lg:col-span-4 rounded-[12px] bg-[var(--color-sunk)] p-5 sm:p-6 space-y-4">
+        <motion.aside
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.36, delay: 0.08, ease: EASE_OUT }}
+          className="lg:col-span-4 rounded-[12px] bg-[var(--color-sunk)] p-5 sm:p-6 space-y-4 lg:sticky lg:top-24"
+        >
           <h2 className="text-[15px] font-semibold text-[var(--color-fg)]">Before you upload</h2>
           <ul className="space-y-3 text-[13.5px] text-[var(--color-muted)] leading-snug">
             {[
@@ -1015,7 +1080,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({ onSubmitPaper }) => {
           <div className="pt-3 border-t border-[var(--color-line)] text-[13px] text-[var(--color-muted)]">
             Up to 10 papers a day.
           </div>
-        </aside>
+        </motion.aside>
       </div>
     </div>
   );

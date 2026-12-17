@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileText, Flag, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { EASE_OUT, SmoothCollapse, SPRING_DRAWER } from './motionPresets';
 import {
   deriveWeakChaptersFromPaper,
   formatMarksFraction,
@@ -148,17 +150,16 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
     [paper]
   );
 
-  if (!paper) return null;
-
-  const meta = inferPaperMetadata(paper);
-  const subjectCode = getSubjectCode(paper.subject);
-  const pct = getPaperPercentage(paper);
+  const meta = paper ? inferPaperMetadata(paper) : null;
+  const subjectCode = paper ? getSubjectCode(paper.subject) : null;
+  const pct = paper ? getPaperPercentage(paper) : null;
   const scoreWidth = pct !== null ? Math.max(4, Math.min(100, pct)) : 0;
-  const questionCount = paper.questions.length;
-  const unscoredCount = paper.unscored ?? 0;
+  const questionCount = paper ? paper.questions.length : 0;
+  const unscoredCount = paper?.unscored ?? 0;
   const markedCount = Math.max(0, questionCount - unscoredCount);
-  const isNothingMarked =
-    paper.marks === null && (questionCount === 0 || unscoredCount >= questionCount);
+  const isNothingMarked = Boolean(
+    paper && paper.marks === null && (questionCount === 0 || unscoredCount >= questionCount)
+  );
 
   const toggleWorking = (idx: number) => {
     setExpandedQuestions((prev) => {
@@ -170,12 +171,14 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
   };
 
   const handleStartEditTitle = () => {
+    if (!paper) return;
     setDraftTitle(paper.title);
     setRenameError(null);
     setIsEditingTitle(true);
   };
 
   const handleCancelEditTitle = () => {
+    if (!paper) return;
     setIsEditingTitle(false);
     setDraftTitle(paper.title);
     setRenameError(null);
@@ -183,6 +186,7 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
 
   const handleSaveTitle = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!paper) return;
     const cleaned = draftTitle.trim().slice(0, MAX_TITLE_LENGTH);
     if (!cleaned) {
       setRenameError('Please enter a paper title.');
@@ -207,6 +211,7 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
   };
 
   const handleConfirmDelete = async () => {
+    if (!paper) return;
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -218,22 +223,35 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="paper-drawer-title"
-    >
-      {/* Scrim */}
-      <div
-        className="tm-animate-fade fixed inset-0 bg-[var(--color-scrim)]"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <AnimatePresence>
+      {paper && meta && subjectCode && (
+        <div
+          key="paper-detail-drawer"
+          className="fixed inset-0 z-50 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="paper-drawer-title"
+        >
+          {/* Scrim */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: EASE_OUT }}
+            className="fixed inset-0 bg-[var(--color-scrim)] backdrop-blur-[2px]"
+            onClick={onClose}
+            aria-hidden="true"
+          />
 
-      {/* Slide-over Panel */}
-      <aside className="tm-animate-drawer tm-shadow-float relative z-10 w-full sm:w-[540px] max-w-full h-full bg-[var(--color-surface)] border-l border-[var(--color-line)] flex flex-col overflow-hidden">
-        <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-6 space-y-6">
+          {/* Slide-over Panel */}
+          <motion.aside
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={SPRING_DRAWER}
+            className="tm-shadow-float relative z-10 w-full sm:w-[540px] max-w-full h-full bg-[var(--color-surface)] border-l border-[var(--color-line)] flex flex-col overflow-hidden"
+          >
+            <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-6 space-y-6">
           {/* Header */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-3">
@@ -368,9 +386,12 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
               </div>
 
               <div className="h-1.5 w-full rounded-full bg-[var(--color-sunk)] overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[var(--color-primary)] transition-[width] duration-300"
-                  style={{ width: `${scoreWidth}%` }}
+                <motion.div
+                  className="h-full rounded-full bg-[var(--color-primary)] origin-left"
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: scoreWidth / 100 }}
+                  transition={{ duration: 0.55, delay: 0.1, ease: EASE_OUT }}
+                  style={{ width: '100%' }}
                 />
               </div>
 
@@ -499,7 +520,7 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
                             type="button"
                             onClick={() => toggleWorking(idx)}
                             aria-expanded={isWorkingOpen}
-                            className="text-[13px] font-medium text-[var(--color-fg)] hover:underline underline-offset-[4px] cursor-pointer"
+                            className="tm-press text-[13px] font-medium text-[var(--color-fg)] hover:underline underline-offset-[4px] cursor-pointer"
                           >
                             {isWorkingOpen
                               ? 'Hide working'
@@ -508,7 +529,7 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
                                 }`}
                           </button>
 
-                          {isWorkingOpen && (
+                          <SmoothCollapse open={isWorkingOpen}>
                             <ol
                               aria-label={`Working steps for ${q.q}`}
                               className="rounded-[10px] bg-[var(--color-sunk)] p-2 space-y-0.5"
@@ -519,7 +540,7 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
                                 return (
                                   <li
                                     key={stepIdx}
-                                    className={`px-2.5 py-1.5 rounded-[6px] flex items-start gap-2.5 text-[13px] leading-relaxed ${
+                                    className={`px-2.5 py-1.5 rounded-[6px] flex items-start gap-2.5 text-[13px] leading-relaxed transition-colors ${
                                       isFirstWrong
                                         ? 'bg-[var(--color-red-soft)] text-[var(--color-red-ink)] font-medium'
                                         : 'text-[var(--color-fg)]'
@@ -541,7 +562,7 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
                                 );
                               })}
                             </ol>
-                          )}
+                          </SmoothCollapse>
                         </div>
                       )}
                     </div>
@@ -557,47 +578,63 @@ export const PaperDetailDrawer: React.FC<PaperDetailDrawerProps> = ({
 
           {/* Delete Paper Action */}
           <div className="pt-3 pb-4 border-t border-[var(--color-line)]">
-            {deleteError && (
+            <SmoothCollapse open={Boolean(deleteError)}>
               <p className="mb-3 text-[13px] text-[var(--color-red-ink)] bg-[var(--color-red-soft)] rounded-[8px] px-3 py-2">
                 {deleteError}
               </p>
-            )}
+            </SmoothCollapse>
 
-            {!confirmingDelete ? (
-              <button
-                type="button"
-                onClick={() => setConfirmingDelete(true)}
-                className="inline-flex items-center gap-2 rounded-[8px] border border-[var(--color-red)]/35 px-4 h-[40px] text-[13.5px] font-medium text-[var(--color-red-ink)] hover:bg-[var(--color-red-soft)] transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.7} />
-                Delete paper
-              </button>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] bg-[var(--color-red-soft)] px-4 py-3">
-                <span className="text-[13px] text-[var(--color-red-ink)] font-medium mr-auto">
-                  Remove this paper from your readiness?
-                </span>
-                <button
+            <AnimatePresence mode="wait" initial={false}>
+              {!confirmingDelete ? (
+                <motion.button
+                  key="delete-trigger"
                   type="button"
-                  onClick={() => setConfirmingDelete(false)}
-                  disabled={deleting}
-                  className="rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-line)] px-3.5 h-[34px] text-[12.5px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] cursor-pointer"
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: EASE_OUT }}
+                  onClick={() => setConfirmingDelete(true)}
+                  className="tm-press inline-flex items-center gap-2 rounded-[8px] border border-[var(--color-red)]/35 px-4 h-[40px] text-[13.5px] font-medium text-[var(--color-red-ink)] hover:bg-[var(--color-red-soft)] transition-colors cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmDelete}
-                  disabled={deleting}
-                  className="rounded-[8px] bg-[var(--color-red)] text-white px-3.5 h-[34px] text-[12.5px] font-medium hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.7} />
+                  Delete paper
+                </motion.button>
+              ) : (
+                <motion.div
+                  key="delete-confirm"
+                  initial={{ opacity: 0, y: 4, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT }}
+                  className="flex flex-wrap items-center gap-2.5 rounded-[10px] bg-[var(--color-red-soft)] px-4 py-3"
                 >
-                  {deleting ? 'Deleting…' : 'Delete'}
-                </button>
-              </div>
-            )}
+                  <span className="text-[13px] text-[var(--color-red-ink)] font-medium mr-auto">
+                    Remove this paper from your readiness?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingDelete(false)}
+                    disabled={deleting}
+                    className="tm-press rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-line)] px-3.5 h-[34px] text-[12.5px] font-medium text-[var(--color-fg)] hover:bg-[var(--color-hover)] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDelete}
+                    disabled={deleting}
+                    className="tm-press rounded-[8px] bg-[var(--color-red)] text-white px-3.5 h-[34px] text-[12.5px] font-medium hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                  >
+                    {deleting ? 'Deleting…' : 'Delete'}
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
+            </div>
+          </motion.aside>
         </div>
-      </aside>
-    </div>
+      )}
+    </AnimatePresence>
   );
 };

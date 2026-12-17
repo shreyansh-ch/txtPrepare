@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Loader2, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   requestPasswordReset,
   signInWithEmailAccount,
   signInWithGoogleAccount,
   signUpWithEmailAccount,
 } from '../../backend';
+import { ContactModal } from '../components/ContactModal';
+import { EASE_OUT, SmoothCollapse, SPRING_GENTLE } from '../components/motionPresets';
 import { TxtPrepareLogo } from '../components/TxtPrepareLogo';
 
 interface AuthGateProps {
@@ -26,6 +29,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
+  const [contactOpen, setContactOpen] = useState(false);
 
   useEffect(() => {
     setMode(initialMode);
@@ -115,24 +119,38 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       <main className="flex-1 flex items-start lg:items-center">
         <div className="max-w-[1040px] w-full mx-auto px-5 sm:px-6 pt-8 sm:pt-12 pb-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left column: Form */}
-          <div className="lg:col-span-5 w-full max-w-[420px] flex flex-col gap-6">
-            <div className="space-y-1.5">
-              <h1 className="text-[28px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
-                {isSignUp ? 'Create your account' : 'Welcome back'}
-              </h1>
-              <p className="text-[15px] text-[var(--color-muted)]">
-                {isSignUp
-                  ? 'Free for Sec 4 students. It takes a minute.'
-                  : 'Sign in to see your papers and readiness.'}
-              </p>
-            </div>
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.34, ease: EASE_OUT }}
+            className="lg:col-span-5 w-full max-w-[420px] flex flex-col gap-6"
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={mode}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16, ease: EASE_OUT }}
+                className="space-y-1.5"
+              >
+                <h1 className="text-[28px] sm:text-[32px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--color-fg)]">
+                  {isSignUp ? 'Create your account' : 'Welcome back'}
+                </h1>
+                <p className="text-[15px] text-[var(--color-muted)]">
+                  {isSignUp
+                    ? 'Free for Sec 4 students. It takes a minute.'
+                    : 'Sign in to see your papers and readiness.'}
+                </p>
+              </motion.div>
+            </AnimatePresence>
 
             {/* Google Sign In */}
             <button
               type="button"
               onClick={handleGoogleSignIn}
               disabled={loadingGoogle || loadingEmail}
-              className="w-full h-[46px] px-5 rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-fg)] text-[15px] font-medium inline-flex items-center justify-center gap-2.5 hover:bg-[var(--color-hover)] disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+              className="tm-press w-full h-[46px] px-5 rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-line)] text-[var(--color-fg)] text-[15px] font-medium inline-flex items-center justify-center gap-2.5 hover:bg-[var(--color-hover)] disabled:opacity-40 transition-colors duration-150 cursor-pointer"
             >
               {loadingGoogle ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -200,35 +218,35 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   onChange={(e) => setPassword(e.target.value)}
                   className="tm-input"
                 />
-                {isSignUp && (
-                  <span id="auth-pw-hint" className="text-[13px] text-[var(--color-muted)]">
+                <SmoothCollapse open={isSignUp}>
+                  <span id="auth-pw-hint" className="block text-[13px] text-[var(--color-muted)]">
                     At least 8 characters.
                   </span>
-                )}
+                </SmoothCollapse>
               </div>
 
-              {error && (
+              <SmoothCollapse open={Boolean(error)}>
                 <div
                   role="alert"
                   className="px-3.5 py-2.5 rounded-[8px] bg-[var(--color-red-soft)] text-[var(--color-red-ink)] text-[13px] leading-relaxed"
                 >
                   {error}
                 </div>
-              )}
+              </SmoothCollapse>
 
-              {infoMessage && (
+              <SmoothCollapse open={Boolean(infoMessage)}>
                 <div
                   role="status"
                   className="px-3.5 py-2.5 rounded-[8px] bg-[var(--color-well-soft)] text-[var(--color-well-ink)] text-[13px] leading-relaxed"
                 >
                   {infoMessage}
                 </div>
-              )}
+              </SmoothCollapse>
 
               <button
                 type="submit"
                 disabled={loadingEmail || loadingGoogle}
-                className="w-full h-[46px] mt-1 px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-40 transition-opacity duration-150 cursor-pointer"
+                className="tm-press w-full h-[46px] mt-1 px-5 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-40 transition-opacity duration-150 cursor-pointer"
               >
                 {loadingEmail && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 <span>{isSignUp ? 'Create account' : 'Sign in'}</span>
@@ -251,7 +269,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 </button>
               </p>
 
-              {isSignUp && (
+              <SmoothCollapse open={isSignUp}>
                 <p className="text-[12.5px] text-[var(--color-muted)]">
                   By creating an account you agree to the{' '}
                   <button
@@ -271,18 +289,39 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   </button>
                   .
                 </p>
-              )}
+              </SmoothCollapse>
+              <p className="text-[12.5px] text-[var(--color-muted)] pt-1">
+                Having trouble or spotted a bug?{' '}
+                <button
+                  type="button"
+                  onClick={() => setContactOpen(true)}
+                  className="font-medium text-[var(--color-fg)] hover:underline underline-offset-[3px] cursor-pointer"
+                >
+                  Contact us
+                </button>
+              </p>
             </div>
-          </div>
+          </motion.div>
 
           {/* Right column: Desktop preview panel */}
-          <div className="hidden lg:flex lg:col-span-7 justify-end">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.42, delay: 0.08, ease: EASE_OUT }}
+            className="hidden lg:flex lg:col-span-7 justify-end"
+          >
             <div className="w-full max-w-[490px] rounded-[16px] bg-[var(--color-sunk)] border border-[var(--color-line)]/70 p-9 space-y-8">
               <p className="text-[13px] font-medium text-[var(--color-muted)]">
                 What a marked paper looks like
               </p>
 
-              <div className="rounded-[12px] bg-[var(--color-surface)] border border-[var(--color-line)] p-6 tm-shadow-float -rotate-[1.5deg] space-y-4">
+              <motion.div
+                initial={{ opacity: 0, y: 14, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                whileHover={{ y: -4, rotate: 0 }}
+                transition={{ duration: 0.42, delay: 0.14, ease: EASE_OUT }}
+                className="rounded-[12px] bg-[var(--color-surface)] border border-[var(--color-line)] p-6 tm-shadow-float -rotate-[1.5deg] space-y-4 will-change-transform"
+              >
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-[16px] font-semibold text-[var(--color-fg)]">
@@ -308,58 +347,72 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     Worksheet
                   </span>
                 </div>
-              </div>
+              </motion.div>
 
               <p className="text-[14px] text-[var(--color-muted)] leading-relaxed max-w-[340px]">
                 Every lost mark comes with a reason, so you know exactly what to fix.
               </p>
             </div>
-          </div>
+          </motion.div>
         </div>
       </main>
 
-      {legalModal && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center p-5"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="auth-legal-title"
-        >
+      <AnimatePresence>
+        {legalModal && (
           <div
-            className="fixed inset-0 bg-[var(--color-scrim)] tm-animate-fade"
-            onClick={() => setLegalModal(null)}
-          />
-          <div className="relative z-10 max-w-md w-full rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] tm-shadow-float p-6 sm:p-7 space-y-4 tm-animate-fade">
-            <div className="flex items-center justify-between gap-4">
-              <h2 id="auth-legal-title" className="text-[20px] font-semibold tracking-[-0.015em]">
-                {legalModal === 'privacy' ? 'Privacy Policy' : 'Terms of Use'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setLegalModal(null)}
-                aria-label="Close dialog"
-                className="w-9 h-9 rounded-[8px] inline-flex items-center justify-center text-[var(--color-muted)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" strokeWidth={1.7} />
-              </button>
-            </div>
-            <p className="text-[14px] text-[var(--color-muted)] leading-relaxed">
-              {legalModal === 'privacy'
-                ? 'Your uploaded papers and marking history stay private to your account and are used solely to compute your readiness score and weak chapters.'
-                : 'txtMaths supports Sec 4 students preparing for the 2027 SEC K310 and K341 syllabuses. Marking feedback is for practice and is not affiliated with SEAB.'}
-            </p>
-            <div className="pt-2 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setLegalModal(null)}
-                className="h-9 px-4 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[13px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
+            className="fixed inset-0 z-40 flex items-center justify-center p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-legal-title"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16, ease: EASE_OUT }}
+              className="fixed inset-0 bg-[var(--color-scrim)] backdrop-blur-[2px]"
+              onClick={() => setLegalModal(null)}
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={SPRING_GENTLE}
+              className="relative z-10 max-w-md w-full rounded-[12px] border border-[var(--color-line)] bg-[var(--color-surface)] tm-shadow-float p-6 sm:p-7 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <h2 id="auth-legal-title" className="text-[20px] font-semibold tracking-[-0.015em]">
+                  {legalModal === 'privacy' ? 'Privacy Policy' : 'Terms of Use'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setLegalModal(null)}
+                  aria-label="Close dialog"
+                  className="tm-press w-9 h-9 rounded-[8px] inline-flex items-center justify-center text-[var(--color-muted)] hover:bg-[var(--color-hover)] transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" strokeWidth={1.7} />
+                </button>
+              </div>
+              <p className="text-[14px] text-[var(--color-muted)] leading-relaxed">
+                {legalModal === 'privacy'
+                  ? 'Your uploaded papers and marking history stay private to your account and are used solely to compute your readiness score and weak chapters.'
+                  : 'txtMaths supports Sec 4 students preparing for the 2027 SEC K310 and K341 syllabuses. Marking feedback is for practice and is not affiliated with SEAB.'}
+              </p>
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setLegalModal(null)}
+                  className="tm-press h-9 px-4 rounded-[8px] bg-[var(--color-primary)] text-[var(--color-on-primary)] text-[13px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
+
+      <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
     </div>
   );
 };
